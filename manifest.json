@@ -4,26 +4,15 @@
   "manifest_version": 3,
   "description": "Help Tools Side Panel",
   "host_permissions": [
-    "*://*.google.com/*",
-    "*://*.googleusercontent.com/*",
-    "https://www.googletagmanager.com/*",
-    "*://*.gstatic.com/*",
-    "*://accounts.google.com/*",
-    "*://gemini.google.com/*",
-    "*://chat.googleapis.com/*",
     "<all_urls>"
   ],
   "permissions": [
     "declarativeNetRequest",
-    "declarativeNetRequestFeedback",
     "sidePanel",
     "tabs",
     "tabGroups",
     "storage",
-    "activeTab",
-    "scripting",
     "downloads",
-    "debugger",
     "clipboardWrite",
     "contextMenus"
   ],

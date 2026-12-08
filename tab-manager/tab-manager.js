@@ -12,32 +12,45 @@ document.addEventListener('contextmenu', (e) => {
 
 async function mergeAllWindows() {
   const currentWindow = await chrome.windows.getCurrent();
-  const allWindows = await chrome.windows.getAll({ populate: true });
+  const [allWindows, allTabGroups] = await Promise.all([
+    chrome.windows.getAll({ populate: true }),
+    chrome.tabGroups.query({})
+  ]);
   const otherWindows = allWindows.filter(win => win.id !== currentWindow.id);
+  const groupsByWindow = new Map();
+  for (const group of allTabGroups) {
+    if (!groupsByWindow.has(group.windowId)) groupsByWindow.set(group.windowId, []);
+    groupsByWindow.get(group.windowId).push(group);
+  }
 
   for (const win of otherWindows) {
-    const groupMap = new Map();
-    
-    const tabGroups = await chrome.tabGroups.query({ windowId: win.id });
-    for (const group of tabGroups) {
-      const tabsInGroup = await chrome.tabs.query({ groupId: group.id });
-      groupMap.set(group.id, {
-        title: group.title,
-        color: group.color,
-        tabIds: tabsInGroup.map(t => t.id)
-      });
+    const winTabs = win.tabs || [];
+    const winGroups = groupsByWindow.get(win.id) || [];
+    const tabsByGroup = new Map();
+    for (const t of winTabs) {
+      if (t.groupId !== -1) {
+        if (!tabsByGroup.has(t.groupId)) tabsByGroup.set(t.groupId, []);
+        tabsByGroup.get(t.groupId).push(t.id);
+      }
     }
 
-    const tabs = await chrome.tabs.query({ windowId: win.id, pinned: false });
-    const tabIdsToMove = tabs.map(t => t.id);
+    const groupInfos = winGroups
+      .map(group => ({
+        title: group.title,
+        color: group.color,
+        tabIds: tabsByGroup.get(group.id) || []
+      }))
+      .filter(g => g.tabIds.length > 0);
+
+    const tabIdsToMove = winTabs.filter(t => !t.pinned).map(t => t.id);
 
     if (tabIdsToMove.length > 0) {
       await chrome.tabs.move(tabIdsToMove, { windowId: currentWindow.id, index: -1 });
 
-      for (const groupInfo of groupMap.values()) {
+      await Promise.all(groupInfos.map(async (groupInfo) => {
         const newGroupId = await chrome.tabs.group({ tabIds: groupInfo.tabIds });
         await chrome.tabGroups.update(newGroupId, { title: groupInfo.title, color: groupInfo.color });
-      }
+      }));
     }
   }
 
@@ -172,19 +185,23 @@ function requestRenderBrowserTabs() {
  *
  * Also cleans up in-memory selection state so that shift-click range
  * selection and the group button don't operate on stale tab IDs.
- * @param {number} tabId
+ * @param {number|Iterable<number>} tabIds
  */
-async function removeTabFromCache(tabId) {
-  // Clean up in-memory state first so subsequent renders are correct.
-  selectedTabs.delete(tabId);
-  if (lastClickedTabId === tabId) lastClickedTabId = null;
+async function removeTabsFromCache(tabIds) {
+  const idSet = new Set(typeof tabIds === 'number' ? [tabIds] : tabIds);
+  if (idSet.size === 0) return;
+
+  for (const id of idSet) {
+    selectedTabs.delete(id);
+    if (lastClickedTabId === id) lastClickedTabId = null;
+  }
 
   const cachedState = await chrome.storage.session.get('tabCache');
   const cache = cachedState.tabCache;
   if (!cache) return;
   cache.windows = cache.windows.map(win => ({
     ...win,
-    tabs: (win.tabs || []).filter(t => t.id !== tabId)
+    tabs: (win.tabs || []).filter(t => !idSet.has(t.id))
   }));
   await chrome.storage.session.set({ tabCache: cache });
 }
@@ -330,8 +347,9 @@ async function renderBrowserTabs() {
         } else {
           collapsedGroups.delete(group.id);
         }
+        groupItemsEl.classList.toggle('is-collapsed', newCollapsedState);
+        chevron.innerHTML = newCollapsedState ? icons.plus : icons.minus;
         await chrome.storage.local.set({ collapsedGroups: Array.from(collapsedGroups) });
-        requestRenderBrowserTabs();
       });
 
       const ungroupAllBtn = createActionButton('ungroup', false, async () => {
@@ -350,9 +368,6 @@ async function renderBrowserTabs() {
         groupItemsEl.classList.add('is-collapsed');
       }
       group.tabs.forEach(tabItem => {
-        if (isCollapsed) {
-          tabItem.classList.add('is-collapsed-item');
-        }
         groupItemsEl.appendChild(tabItem);
       });
 
@@ -397,6 +412,15 @@ async function renderBrowserTabs() {
 
   document.querySelector('.action-btn.link').classList.toggle('active', showLinks);
   
+  const groupBtn = document.querySelector('.header-actions .action-btn.folderOpen');
+  if (groupBtn) groupBtn.disabled = selectedTabs.size === 0;
+}
+
+function syncSelectionUI() {
+  document.querySelectorAll('.browser-tab-item').forEach(el => {
+    const id = parseInt(el.dataset.tabId, 10);
+    el.classList.toggle('is-selected', selectedTabs.has(id));
+  });
   const groupBtn = document.querySelector('.header-actions .action-btn.folderOpen');
   if (groupBtn) groupBtn.disabled = selectedTabs.size === 0;
 }
@@ -451,7 +475,7 @@ function createTabItem(tab, displayTitle) {
     }
     
     lastClickedTabId = currentTabId;
-    requestRenderBrowserTabs();
+    syncSelectionUI();
   });
 
   tabItem.addEventListener('contextmenu', async (e) => {
@@ -474,13 +498,6 @@ function createTabItem(tab, displayTitle) {
   const clickablePart = document.createElement('div');
   clickablePart.classList.add('browser-tab-item-main-clickable');
   clickablePart.title = displayTitle;
-
-  if (tab.groupId !== -1) {
-    const groupIcon = document.createElement('div');
-    groupIcon.classList.add('group-icon');
-    groupIcon.innerHTML = icons.commit;
-    clickablePart.appendChild(groupIcon);
-  }
   
   const favicon = document.createElement('img');
   const favUrl = tab.favIconUrl;
@@ -513,7 +530,7 @@ function createTabItem(tab, displayTitle) {
     selectedTabs.delete(tab.id);
     // Optimistically remove the closed tab from the session cache and re-render
     // immediately, without waiting for the debounced service-worker message.
-    await removeTabFromCache(tab.id);
+    await removeTabsFromCache(tab.id);
     requestRenderBrowserTabs();
   });
 
@@ -611,10 +628,8 @@ async function showContextMenu(x, y) {
   const menu = document.createElement('div');
   menu.className = 'context-menu';
 
-  const selectedTabIdsArray = Array.from(selectedTabs);
-  const tabsInfo = (await Promise.all(
-    selectedTabIdsArray.map(tabId => chrome.tabs.get(tabId).catch(() => null))
-  )).filter(Boolean);
+  const allTabs = await chrome.tabs.query({});
+  const tabsInfo = allTabs.filter(tab => selectedTabs.has(tab.id));
   const hasGroupedTabs = tabsInfo.some(tab => tab.groupId !== -1);
 
   const actions = [
@@ -640,13 +655,15 @@ async function showContextMenu(x, y) {
     },
     { label: 'Show/Hide Title', icon: 'eye', action: async () => {
         for (const tabId of selectedTabs) {
-          if (hiddenTabs.has(tabId)) {
+          const isHidden = hiddenTabs.has(tabId);
+          if (isHidden) {
             hiddenTabs.delete(tabId);
           } else {
             hiddenTabs.add(tabId);
           }
+          const titleEl = document.querySelector(`.browser-tab-item[data-tab-id="${tabId}"] .browser-tab-item-main-clickable span`);
+          if (titleEl) titleEl.classList.toggle('blurred', !isHidden);
         }
-        requestRenderBrowserTabs();
       }
     },
     { label: 'Close', icon: 'close', isDanger: true, action: async () => {
@@ -656,7 +673,7 @@ async function showContextMenu(x, y) {
           // Optimistically remove each closed tab from the cache and re-render
           // immediately so the list doesn't stay stale waiting for the
           // debounced service-worker CACHE_UPDATED message.
-          await Promise.all(tabsToDelete.map(id => removeTabFromCache(id)));
+          await removeTabsFromCache(tabsToDelete);
           requestRenderBrowserTabs();
         }
       }

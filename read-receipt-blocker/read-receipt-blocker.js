@@ -1,7 +1,3 @@
-// Read Receipt Blocker for Google Chat
-// ── GOOGLE CHAT state — tạm thời tắt (giữ khai báo để tránh lỗi template literal)
-let blockedCount = 0, sessionBlocked = 0, isEnabled = false, isTypingBlocked = false;
-
 // ── Feature Manager ─────────────────────────────────────────────────────────
 const FEATURES = [
   { id: 'tab-manager-container',  label: 'Tab Manager' },
@@ -38,38 +34,6 @@ async function setFeatureEnabled(featureId, enabled) {
   await chrome.storage.local.set({ htspFeatures: states });
   await loadFeatureStates();
 }
-
-/* ── GOOGLE CHAT functions — tạm thời tắt
-async function loadState() {
-  const data = await chrome.storage.local.get(['rrbEnabled', 'rrbBlockedTotal', 'typingBlocked']);
-  isEnabled = data.rrbEnabled ?? false;
-  isTypingBlocked = data.typingBlocked ?? false;
-  blockedCount = data.rrbBlockedTotal ?? 0;
-  renderPanel();
-}
-
-async function setEnabled(val) {
-  isEnabled = val;
-  await chrome.storage.local.set({ rrbEnabled: val });
-  chrome.runtime.sendMessage({ type: 'RRB_SET_ENABLED', enabled: val }).catch(() => {});
-  renderPanel();
-}
-
-async function setTypingBlocked(val) {
-  isTypingBlocked = val;
-  await chrome.storage.local.set({ typingBlocked: val });
-  // The content script will dynamically read this state via storage changes
-  renderPanel();
-}
-
-
-async function resetStats() {
-  blockedCount = 0;
-  sessionBlocked = 0;
-  await chrome.storage.local.set({ rrbBlockedTotal: 0 });
-  renderPanel();
-}
-*/
 
 // ── Tab Manager Settings ────────────────────────────────────────────────────
 let dedupePatterns = [];
@@ -196,11 +160,11 @@ async function renderPanel() {
     const checked = featureStates[f.id] !== false ? 'checked' : '';
     return `
       <div class="setting-item">
-        <div class="setting-text">
-          <div class="setting-title">${f.label}</div>
-        </div>
+        <label class="setting-text" for="feature-toggle-${f.id}">
+          <span class="setting-title">${f.label}</span>
+        </label>
         <label class="rrb-switch">
-          <input type="checkbox" class="feature-toggle" data-feature="${f.id}" ${checked}>
+          <input type="checkbox" role="switch" id="feature-toggle-${f.id}" class="feature-toggle" data-feature="${f.id}" ${checked}>
           <span class="rrb-slider"></span>
         </label>
       </div>
@@ -209,91 +173,67 @@ async function renderPanel() {
 
   container.innerHTML = `
     <div class="setting-list">
-      <!-- GOOGLE CHAT section tạm thời tắt
-      <div class="setting-section-header">Google Chat</div>
-      <div class="setting-section-card">
-        <div class="setting-item">
-          <div class="setting-text">
-            <div class="setting-title">Block Seen in Chat</div>
-            <div class="setting-desc">Hide your seen status in Google Chat</div>
-          </div>
-          <label class="rrb-switch">
-            <input type="checkbox" id="rrb-toggle" ${isEnabled ? 'checked' : ''}>
-            <span class="rrb-slider"></span>
-          </label>
-        </div>
-        <div class="setting-item">
-          <div class="setting-text">
-            <div class="setting-title">Block Typing in Chat</div>
-            <div class="setting-desc">Hide your typing indicator in Google Chat</div>
-          </div>
-          <label class="rrb-switch">
-            <input type="checkbox" id="typing-toggle" ${isTypingBlocked ? 'checked' : ''}>
-            <span class="rrb-slider"></span>
-          </label>
-        </div>
-      </div>
-      -->
-
-      <div class="setting-section-header">General</div>
-      <div class="setting-section-card">
-        <div class="setting-item">
-          <div class="setting-text">
-            <div class="setting-title">Default Startup Tab</div>
-            <div class="setting-desc">Choose which tab opens first when launching the extension</div>
-          </div>
-          <select id="default-tab-select" class="rrb-select" aria-label="Default Startup Tab">
-            ${defaultTabOptionsHtml}
-          </select>
-        </div>
-      </div>
-
-      <div class="setting-section-header">Tab Manager</div>
-      <div class="setting-section-card">
-        <div class="setting-item dedupe-setting">
-          <div class="setting-text">
-            <div class="setting-title">Dedupe URL Patterns</div>
-            <div class="setting-desc">URLs containing these keywords will be grouped as duplicates regardless of query parameters</div>
-          </div>
-          <div class="dedupe-input-row">
-            <input type="text" id="dedupe-pattern-input" placeholder="e.g. chat.google.com">
-            <button id="dedupe-add-btn" class="dedupe-add-btn">Add</button>
-          </div>
-          <div id="dedupe-pattern-list" class="dedupe-pattern-list"></div>
-        </div>
-      </div>
-
-      <div class="setting-section-header">PR Dashboard</div>
-      <div class="setting-section-card">
-        <div class="setting-item dedupe-setting">
-          <div class="setting-text">
-            <div class="setting-title">Local Backend URL</div>
-            <div class="setting-desc">Endpoint of pr_dashboard.py (default http://127.0.0.1:8765)</div>
-          </div>
-          <div class="dedupe-input-row">
-            <input type="text" id="prd-url-input" placeholder="http://127.0.0.1:8765" value="${escapeSettingHtml(prDashboardUrl)}">
-            <button id="prd-url-save-btn" class="dedupe-add-btn">Save</button>
+      <div class="setting-group">
+        <div class="setting-section-header">General</div>
+        <div class="setting-section-card">
+          <div class="setting-item">
+            <label class="setting-text" for="default-tab-select">
+              <span class="setting-title">Default Startup Tab</span>
+              <span class="setting-desc">Choose which tab opens first when launching the extension</span>
+            </label>
+            <div class="rrb-select-wrap">
+              <select id="default-tab-select" class="rrb-select">
+                ${defaultTabOptionsHtml}
+              </select>
+              <svg class="rrb-select-chevron" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </div>
           </div>
         </div>
       </div>
 
-      <div class="setting-section-header">Features</div>
-      <div class="setting-section-card">
-        ${featureTogglesHtml}
+      <div class="setting-group">
+        <div class="setting-section-header">Tab Manager</div>
+        <div class="setting-section-card">
+          <div class="setting-item dedupe-setting">
+            <label class="setting-text" for="dedupe-pattern-input">
+              <span class="setting-title">Dedupe URL Patterns</span>
+              <span class="setting-desc">URLs containing these keywords will be grouped as duplicates regardless of query parameters</span>
+            </label>
+            <div class="dedupe-input-row">
+              <input type="text" id="dedupe-pattern-input" placeholder="e.g. chat.google.com">
+              <button type="button" id="dedupe-add-btn" class="dedupe-add-btn">Add</button>
+            </div>
+            <div id="dedupe-pattern-list" class="dedupe-pattern-list"></div>
+          </div>
+        </div>
       </div>
 
-      <button id="reset-all-settings" class="reset-settings-btn">Reset All Settings</button>
+      <div class="setting-group">
+        <div class="setting-section-header">PR Dashboard</div>
+        <div class="setting-section-card">
+          <div class="setting-item dedupe-setting">
+            <label class="setting-text" for="prd-url-input">
+              <span class="setting-title">Local Backend URL</span>
+              <span class="setting-desc">Endpoint of pr_dashboard.py (default http://127.0.0.1:8765)</span>
+            </label>
+            <div class="dedupe-input-row">
+              <input type="url" id="prd-url-input" placeholder="http://127.0.0.1:8765" value="${escapeSettingHtml(prDashboardUrl)}">
+              <button type="button" id="prd-url-save-btn" class="dedupe-add-btn">Save</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="setting-group">
+        <div class="setting-section-header">Features</div>
+        <div class="setting-section-card">
+          ${featureTogglesHtml}
+        </div>
+      </div>
+
+      <button type="button" id="reset-all-settings" class="reset-settings-btn">Reset All Settings</button>
     </div>
   `;
-
-  /* ── GOOGLE CHAT event listeners — tạm thời tắt
-  document.getElementById('rrb-toggle').addEventListener('change', (e) => {
-    setEnabled(e.target.checked);
-  });
-  document.getElementById('typing-toggle').addEventListener('change', (e) => {
-    setTypingBlocked(e.target.checked);
-  });
-  */
 
   // Dedupe pattern handlers
   const dedupeInput = document.getElementById('dedupe-pattern-input');
@@ -329,13 +269,21 @@ async function renderPanel() {
       if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new Error('Invalid protocol');
     } catch (_) {
       prdUrlSaveBtn.textContent = 'Invalid';
-      setTimeout(() => { prdUrlSaveBtn.textContent = 'Save'; }, 1500);
+      prdUrlSaveBtn.classList.add('is-error');
+      setTimeout(() => {
+        prdUrlSaveBtn.textContent = 'Save';
+        prdUrlSaveBtn.classList.remove('is-error');
+      }, 1500);
       return;
     }
     await chrome.storage.local.set({ prDashboardUrl: val });
     prdUrlInput.value = val;
     prdUrlSaveBtn.textContent = 'Saved';
-    setTimeout(() => { prdUrlSaveBtn.textContent = 'Save'; }, 1500);
+    prdUrlSaveBtn.classList.add('is-saved');
+    setTimeout(() => {
+      prdUrlSaveBtn.textContent = 'Save';
+      prdUrlSaveBtn.classList.remove('is-saved');
+    }, 1500);
   }
   prdUrlSaveBtn.addEventListener('click', savePrdUrl);
   prdUrlInput.addEventListener('keydown', (e) => {
@@ -386,34 +334,24 @@ async function renderPanel() {
     }
 
     await chrome.storage.local.remove([
-      /* 'rrbEnabled', 'rrbBlockedTotal', 'typingBlocked', */ // GOOGLE CHAT — tạm thời tắt
       'dedupePatterns', 'htspFeatures', 'prDashboardUrl', 'prDashboardState', 'defaultTab'
     ]);
     dedupePatterns = [];
-    /* isEnabled = false; isTypingBlocked = false; blockedCount = 0; sessionBlocked = 0;
-    chrome.runtime.sendMessage({ type: 'RRB_SET_ENABLED', enabled: false }).catch(() => {}); */ // GOOGLE CHAT — tạm thời tắt
     await loadFeatureStates();
     renderPanel();
   });
 }
 
-/* ── GOOGLE CHAT message listener — tạm thời tắt
-chrome.runtime.onMessage.addListener((msg) => {
-  if (msg.type === 'RRB_BLOCKED') {
-    blockedCount = msg.total;
-    sessionBlocked = msg.session;
-    const totalEl = document.getElementById('rrb-total');
-    const sessionEl = document.getElementById('rrb-session');
-    if (totalEl) totalEl.textContent = blockedCount;
-    if (sessionEl) sessionEl.textContent = sessionBlocked;
-  }
-});
-*/
+let optionsRendered = false;
+
+async function onOptionsActivated() {
+  if (optionsRendered) return;
+  optionsRendered = true;
+  await loadDedupePatterns();
+  await renderPanel();
+}
 
 document.addEventListener('DOMContentLoaded', async () => {
-  await loadDedupePatterns();
-  // await loadState(); // GOOGLE CHAT — tạm thời tắt
   await loadFeatureStates();
-  await renderPanel(); // gọi trực tiếp vì loadState đã tắt
 });
 

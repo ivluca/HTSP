@@ -24,6 +24,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -114,10 +115,13 @@ def open_in_browser(url):
     raise OSError("no browser found (microsoft-edge / xdg-open)")
 
 
-def _env():
-    env = dict(os.environ)
-    env.update({"GH_PROMPT_DISABLED": "1", "NO_COLOR": "1", "GH_PAGER": "cat", "GIT_TERMINAL_PROMPT": "0"})
-    return env
+_SUBPROCESS_ENV = {
+    **os.environ,
+    "GH_PROMPT_DISABLED": "1",
+    "NO_COLOR": "1",
+    "GH_PAGER": "cat",
+    "GIT_TERMINAL_PROMPT": "0",
+}
 
 
 def run(cmd, cwd, timeout):
@@ -129,7 +133,7 @@ def run(cmd, cwd, timeout):
             capture_output=True,
             stdin=subprocess.DEVNULL,
             timeout=timeout,
-            env=_env(),
+            env=_SUBPROCESS_ENV,
         )
     except FileNotFoundError:
         return 127, "", "Command not found: %s" % cmd[0]
@@ -153,22 +157,30 @@ ROOT = find_repo_root()
 
 
 _meta_cache = {}
+_meta_lock = threading.Lock()
+_DETAIL_POOL = ThreadPoolExecutor(max_workers=6)
+
+
+def _ensure_repo_meta():
+    with _meta_lock:
+        if "repo" not in _meta_cache:
+            rc, out, _ = run(["gh", "repo", "view", "--json", "nameWithOwner,url"], ROOT, 30)
+            if rc == 0:
+                try:
+                    data = json.loads(out)
+                    _meta_cache["repo"] = data.get("nameWithOwner", "")
+                    _meta_cache["repoUrl"] = data.get("url", "")
+                except ValueError:
+                    pass
+        return _meta_cache.get("repo", ""), _meta_cache.get("repoUrl", "")
 
 
 def get_meta():
-    if "repo" not in _meta_cache:
-        rc, out, _ = run(["gh", "repo", "view", "--json", "nameWithOwner,url"], ROOT, 30)
-        if rc == 0:
-            try:
-                data = json.loads(out)
-                _meta_cache["repo"] = data.get("nameWithOwner", "")
-                _meta_cache["repoUrl"] = data.get("url", "")
-            except ValueError:
-                pass
+    repo, repo_url = _ensure_repo_meta()
     rc, out, _ = run(["git", "rev-parse", "--abbrev-ref", "HEAD"], ROOT, 10)
     return {
-        "repo": _meta_cache.get("repo", ""),
-        "repoUrl": _meta_cache.get("repoUrl", ""),
+        "repo": repo,
+        "repoUrl": repo_url,
         "author": AUTHOR,
         "branch": out.strip() if rc == 0 else "",
         "root": str(ROOT),
@@ -176,7 +188,7 @@ def get_meta():
 
 
 def owner_repo():
-    slug = get_meta()["repo"]
+    slug, _ = _ensure_repo_meta()
     if not re.fullmatch(r"[\w.-]+/[\w.-]+", slug or ""):
         raise RuntimeError("Cannot resolve owner/repo from `gh repo view`")
     return slug.split("/", 1)
@@ -321,6 +333,7 @@ def list_prs(state, limit, lite=False):
 
 
 _avatar_cache = {}
+_avatar_lock = threading.Lock()
 
 
 def _remember_avatar(avatars, actor):
@@ -330,7 +343,8 @@ def _remember_avatar(avatars, actor):
     url = actor.get("avatarUrl")
     if login and url:
         avatars[login] = url
-        _avatar_cache[login] = url
+        with _avatar_lock:
+            _avatar_cache[login] = url
 
 
 def fetch_threads(number):
@@ -432,13 +446,12 @@ def fetch_timeline(number):
 
 def fetch_pr_detail(number):
     """Combine `gh pr view` (body, status, CI, reviews, conversation) with review threads."""
-    with ThreadPoolExecutor(max_workers=3) as pool:
-        view_future = pool.submit(run, ["gh", "pr", "view", str(number), "--json", VIEW_FIELDS], ROOT, 60)
-        threads_future = pool.submit(fetch_threads, number)
-        timeline_future = pool.submit(fetch_timeline, number)
-        rc, out, err = view_future.result()
-        threads, threads_total, threads_error, avatars = threads_future.result()
-        events, events_error = timeline_future.result()
+    view_future = _DETAIL_POOL.submit(run, ["gh", "pr", "view", str(number), "--json", VIEW_FIELDS], ROOT, 60)
+    threads_future = _DETAIL_POOL.submit(fetch_threads, number)
+    timeline_future = _DETAIL_POOL.submit(fetch_timeline, number)
+    rc, out, err = view_future.result()
+    threads, threads_total, threads_error, avatars = threads_future.result()
+    events, events_error = timeline_future.result()
     if rc != 0:
         return None, (err or out).strip() or "gh pr view failed"
     try:
@@ -486,7 +499,8 @@ def fetch_pr_detail(number):
     detail["threadsError"] = threads_error
     detail["events"] = events
     detail["eventsError"] = events_error
-    merged_avatars = dict(_avatar_cache)
+    with _avatar_lock:
+        merged_avatars = dict(_avatar_cache)
     merged_avatars.update(avatars)
     detail["avatars"] = merged_avatars
     return detail, None
@@ -586,7 +600,7 @@ class Handler(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         query = parse_qs(url.query)
         if url.path == "/":
-            return self._send(200, INDEX_HTML, "text/html; charset=utf-8")
+            return self._send(200, INDEX_HTML_BYTES, "text/html; charset=utf-8")
         if url.path == "/api/meta":
             return self._json(200, get_meta())
         if url.path == "/api/prs":
@@ -609,7 +623,9 @@ class Handler(BaseHTTPRequestHandler):
         prs, error, ci_ok, ci_error = list_prs(state, limit, lite)
         if error:
             return self._json(502, {"error": error})
-        return self._json(200, {"prs": prs, "state": state, "limit": limit, "ciAvailable": ci_ok, "ciError": ci_error, "avatars": dict(_avatar_cache)})
+        with _avatar_lock:
+            avatars_snapshot = dict(_avatar_cache)
+        return self._json(200, {"prs": prs, "state": state, "limit": limit, "ciAvailable": ci_ok, "ciError": ci_error, "avatars": avatars_snapshot})
 
     def _api_pr(self, query):
         number = parse_number(query.get("number", [""])[0])
@@ -2586,6 +2602,8 @@ loadPRs().then(restore);
 </body>
 </html>
 """
+
+INDEX_HTML_BYTES = INDEX_HTML.encode("utf-8")
 
 
 def main():

@@ -82,6 +82,7 @@ Adds a **Save image as** sub-menu to the browser context menu on any image.
 
 | Setting | Description |
 |---|---|
+| **Default Startup Tab** | Choose which tab opens first when launching the extension |
 | **Feature Visibility** | Toggle Tab Manager, Gemini, PR Dashboard, and JSON Viewer on/off individually |
 | **PR Dashboard URL** | Configure the local backend URL (default `http://127.0.0.1:8765`) |
 | **Dedupe Patterns** | Define URL keywords for smart duplicate detection |

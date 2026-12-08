@@ -15,23 +15,18 @@ async function updateCache() {
   return cache;
 }
 
-async function getCachedState() {
-  const result = await chrome.storage.session.get('tabCache');
-  if (result.tabCache) {
-    return result.tabCache;
-  }
-  // If cache is empty, build it for the first time.
-  return await updateCache();
-}
-
 // --- Event Listeners for Cache Updates ---
 
-// Update cache on startup
-chrome.runtime.onStartup.addListener(updateCache);
+// Update cache & context menus on startup
+chrome.runtime.onStartup.addListener(() => {
+  updateCache();
+  createImageContextMenus();
+});
 
-// Update cache on install
-chrome.runtime.onInstalled.addListener(async (details) => {
+// Update cache, DNR rules & context menus on install
+chrome.runtime.onInstalled.addListener(async () => {
   await updateCache();
+  createImageContextMenus();
   
   // Also set up the declarativeNetRequest rules
   // All four AI sites need the same headers removed to allow iframe embedding.
@@ -45,7 +40,6 @@ chrome.runtime.onInstalled.addListener(async (details) => {
         responseHeaders: [
           { header: "x-frame-options", operation: "remove" },
           { header: "frame-options", operation: "remove" },
-          { header: "frame-ancestors", operation: "remove" },
           { header: "content-security-policy", operation: "remove" }
         ]
       },
@@ -102,21 +96,6 @@ async function isSidePanelOpen() {
   return contexts.length > 0;
 }
 
-// Keep panelConnections for the onConnect/onDisconnect bookkeeping that
-// triggers an immediate cache refresh when the panel first opens.
-let panelConnections = 0;
-
-chrome.runtime.onConnect.addListener((port) => {
-  if (port.name !== 'htsp-panel') return;
-  panelConnections++;
-  // Give the freshly-opened panel up-to-date data (it may be stale because we
-  // skip rebuilds while closed).
-  updateCache().then(() => sendMessageToSidePanel({ type: 'CACHE_UPDATED' }));
-  port.onDisconnect.addListener(() => {
-    panelConnections = Math.max(0, panelConnections - 1);
-  });
-});
-
 const debouncedUpdateAndNotify = debounce(async () => {
   if (!(await isSidePanelOpen())) return; // no panel open → skip the rebuild
   await updateCache();
@@ -153,61 +132,6 @@ chrome.sidePanel
   .setPanelBehavior({ openPanelOnActionClick: true })
   .catch(console.error);
 
-/* ── GOOGLE CHAT (Read Receipt Blocker) — tạm thời tắt ──────────────────────
-
-const RRB_RULE_ID = 100;
-let rrbSessionBlocked = 0;
-
-async function setRrbRule(enabled) {
-  if (enabled) {
-    await chrome.declarativeNetRequest.updateDynamicRules({
-      removeRuleIds: [RRB_RULE_ID],
-      addRules: [{
-        id: RRB_RULE_ID,
-        priority: 10,
-        action: { type: 'block' },
-        condition: {
-          urlFilter: '*chat.googleapis.com/v1/users/* /spaces/* /spaceReadState*',
-          requestMethods: ['patch'],
-          resourceTypes: ['xmlhttprequest']
-        }
-      }]
-    });
-  } else {
-    await chrome.declarativeNetRequest.updateDynamicRules({
-      removeRuleIds: [RRB_RULE_ID]
-    });
-  }
-}
-
-chrome.runtime.onStartup.addListener(async () => {
-  const data = await chrome.storage.local.get('rrbEnabled');
-  if (data.rrbEnabled) await setRrbRule(true);
-});
-
-chrome.runtime.onInstalled.addListener(async () => {
-  const data = await chrome.storage.local.get('rrbEnabled');
-  if (data.rrbEnabled) await setRrbRule(true);
-});
-
-chrome.declarativeNetRequest.onRuleMatchedDebug?.addListener(async (info) => {
-  if (info.rule.ruleId !== RRB_RULE_ID) return;
-  rrbSessionBlocked++;
-  const stored = await chrome.storage.local.get('rrbBlockedTotal');
-  const total = (stored.rrbBlockedTotal ?? 0) + 1;
-  await chrome.storage.local.set({ rrbBlockedTotal: total });
-  sendMessageToSidePanel({ type: 'RRB_BLOCKED', total, session: rrbSessionBlocked });
-});
-
-chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-  if (msg.type === 'RRB_SET_ENABLED') {
-    setRrbRule(msg.enabled).then(() => sendResponse({ ok: true }));
-    return true;
-  }
-});
-
-*/
-
 // ── Save Image As (with format conversion) ───────────────────────
 // Adds a right-click "Save image as" menu on images, letting the user
 // re-encode to PNG / JPEG / WebP before downloading.
@@ -236,9 +160,6 @@ function createImageContextMenus() {
   });
 }
 
-chrome.runtime.onInstalled.addListener(createImageContextMenus);
-chrome.runtime.onStartup.addListener(createImageContextMenus);
-
 function buildImageFilename(srcUrl, ext) {
   let base = 'image';
   try {
@@ -249,14 +170,13 @@ function buildImageFilename(srcUrl, ext) {
   return `${base}.${ext}`;
 }
 
-async function blobToDataUrl(blob) {
-  const bytes = new Uint8Array(await blob.arrayBuffer());
-  let binary = '';
-  const CHUNK = 0x8000;
-  for (let i = 0; i < bytes.length; i += CHUNK) {
-    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + CHUNK));
-  }
-  return `data:${blob.type};base64,${btoa(binary)}`;
+function blobToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error || new Error('Failed to read blob'));
+    reader.readAsDataURL(blob);
+  });
 }
 
 async function saveImageAs(srcUrl, fmt) {

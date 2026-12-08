@@ -7,6 +7,14 @@
   let searchTerm = '';
   let searchResults = [];
   let currentSearchIndex = -1;
+  const copyValueMap = new WeakMap();
+
+  const COPY_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M8 8m0 2a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2z" /><path d="M16 8v-2a2 2 0 0 0 -2 -2h-8a2 2 0 0 0 -2 2v8a2 2 0 0 0 2 2h2" /></svg>`;
+  const CHECK_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M5 12l5 5l10 -10" /></svg>`;
+  const copyBtnTemplate = document.createElement('button');
+  copyBtnTemplate.className = 'jv-copy-btn';
+  copyBtnTemplate.title = 'Copy';
+  copyBtnTemplate.innerHTML = COPY_SVG;
 
   // ── DOM refs (populated after DOMContentLoaded) ───────────────────────────
   let container, outputArea, input, errorBar, clearBtn, searchInput, searchCountEl;
@@ -26,6 +34,25 @@
     searchCountEl = document.getElementById('jv-search-count');
 
     if (!container) return;
+
+    outputArea.addEventListener('click', (e) => {
+      const btn = e.target.closest('.jv-copy-btn');
+      if (!btn || !copyValueMap.has(btn)) return;
+      e.stopPropagation();
+      const value = copyValueMap.get(btn);
+      const text = value !== null && typeof value === 'object'
+        ? JSON.stringify(value, null, 2)
+        : String(value);
+      navigator.clipboard.writeText(text).then(() => {
+        btn.innerHTML = CHECK_SVG;
+        btn.classList.add('copied');
+        clearTimeout(btn._copyTimer);
+        btn._copyTimer = setTimeout(() => {
+          btn.innerHTML = COPY_SVG;
+          btn.classList.remove('copied');
+        }, 1500);
+      }).catch(() => {});
+    });
 
     // Search event (debounced so the full tree isn't rebuilt on every keystroke)
     if (searchInput) {
@@ -93,13 +120,24 @@
   // ── Parse & Render ─────────────────────────────────────────────────────────
   function parseAndRender() {
     const raw = input.value.trim();
-    if (!raw) { showEmpty(); hideError(); return; }
+    if (!raw) {
+      currentJson = null;
+      searchResults = [];
+      currentSearchIndex = -1;
+      updateSearchCount();
+      showEmpty();
+      hideError();
+      return;
+    }
 
     try {
       const parsed = JSON.parse(raw);
       currentJson = parsed;
       hideError();
       renderTree(parsed);
+      searchResults = searchTerm ? Array.from(outputArea.querySelectorAll('.jv-highlight')) : [];
+      currentSearchIndex = -1;
+      updateSearchCount();
     } catch (e) {
       showError(e.message);
     }
@@ -134,7 +172,7 @@
     let hasMatch = false;
 
     if (isObj) {
-      const childCount = Object.keys(value).length;
+      const childCount = isArr ? value.length : Object.keys(value).length;
       toggle.className = childCount > 0 ? 'jv-toggle expanded' : 'jv-toggle leaf';
 
       // Key
@@ -154,9 +192,7 @@
       // Summary (shown when collapsed)
       const summary = document.createElement('span');
       summary.className = 'jv-summary';
-      summary.textContent = isArr
-        ? ` ${childCount} items `
-        : ` ${childCount} items `;
+      summary.textContent = ` ${childCount} items `;
       summary.style.display = 'none';
       content.appendChild(summary);
 
@@ -211,14 +247,6 @@
 
         toggle.addEventListener('click', toggleCollapse);
         summary.addEventListener('click', toggleCollapse);
-
-        // Auto-expand if search matches inside
-        if (searchTerm && childHasMatch) {
-          childUl.classList.remove('collapsed');
-          toggle.className = 'jv-toggle expanded';
-          summary.style.display = 'none';
-          closeLi.style.display = '';
-        }
       }
     } else {
       // Primitive value
@@ -327,24 +355,8 @@
   }
 
   function makeCopyBtn(value) {
-    const btn = document.createElement('button');
-    btn.className = 'jv-copy-btn';
-    btn.title = 'Copy';
-    btn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M8 8m0 2a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2z" /><path d="M16 8v-2a2 2 0 0 0 -2 -2h-8a2 2 0 0 0 -2 2v8a2 2 0 0 0 2 2h2" /></svg>`;
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const text = typeof value === 'object'
-        ? JSON.stringify(value, null, 2)
-        : String(value);
-      navigator.clipboard.writeText(text).then(() => {
-        btn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M5 12l5 5l10 -10" /></svg>`;
-        btn.classList.add('copied');
-        setTimeout(() => {
-          btn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M8 8m0 2a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2z" /><path d="M16 8v-2a2 2 0 0 0 -2 -2h-8a2 2 0 0 0 -2 2v8a2 2 0 0 0 2 2h2" /></svg>`;
-          btn.classList.remove('copied');
-        }, 1500);
-      });
-    });
+    const btn = copyBtnTemplate.cloneNode(true);
+    copyValueMap.set(btn, value);
     return btn;
   }
 

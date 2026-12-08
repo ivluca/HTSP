@@ -299,14 +299,15 @@
   }
 
   // ── Markdown renderer (strictly DOM APIs, no innerHTML) ──────────────────
+  const STRIP_TAGS_RE = /<\/?(?:details|summary|picture|source|img|strong|b|em|i|p|div|span|a|sub|sup|ul|ol|li|hr|h[1-6]|blockquote|table|thead|tbody|tr|td|th|code|pre|kbd)(?:\s[^>]*)?\/?>/gi;
+
   function cleanHtml(s) {
-    const tags = 'details|summary|picture|source|img|strong|b|em|i|p|div|span|a|sub|sup|ul|ol|li|hr|h[1-6]|blockquote|table|thead|tbody|tr|td|th|code|pre|kbd';
     return (s || '')
       .replace(/<!--[\s\S]*?-->/g, '')
       .replace(/<picture[\s\S]*?<\/picture>/gi, '')
       .replace(/<br\s*\/?>/gi, '\n')
       .replace(/<li(\s[^>]*)?>/gi, '\n- ')
-      .replace(new RegExp('</?(?:' + tags + ')(?:\\s[^>]*)?/?>', 'gi'), '')
+      .replace(STRIP_TAGS_RE, '')
       .replace(/\n{3,}/g, '\n\n');
   }
   function cleanBody(s) { return cleanHtml(s).trim(); }
@@ -818,12 +819,15 @@
       const stateVal = $('#prd-state').value;
       const data = await api('/api/prs?state=' + encodeURIComponent(stateVal) + '&limit=' + S.limit);
       if (my !== S.listReq) return false;
-      S.prs = data.prs || [];
+      const nextPrs = data.prs || [];
+      const sig = (arr) => arr.map((p) => `${p.number}:${p.updatedAt}:${p.state}:${p.isDraft}:${p.reviewDecision}:${p.ci?.state}`).join('|');
+      const changed = !silent || S.ciAvailable !== data.ciAvailable || sig(S.prs) !== sig(nextPrs);
+      S.prs = nextPrs;
       mergeAvatars(data.avatars);
-      S.pool = null;
+      if (!silent || !searching()) S.pool = null;
       S.ciAvailable = data.ciAvailable;
       S.lastLoad = Date.now();
-      applySearch();
+      if (changed) applySearch();
       if (!data.ciAvailable && !silent) {
         toast('CI status is unavailable for this request (GitHub API error).\n' + (data.ciError || ''), 'err', 7000);
       }
@@ -1676,15 +1680,24 @@
         f.holder.appendChild(box);
       }
     }
+    const frag = document.createDocumentFragment();
+    const attachTarget = (node) => {
+      if (f.seg && f.seg.parentNode === f.holder) f.holder.appendChild(node);
+      else frag.appendChild(node);
+    };
     for (let i = f.rendered; i < n; i++) {
-      if (!f.seg) { f.seg = el('div', 'prd-seg'); f.holder.appendChild(f.seg); }
+      if (!f.seg) {
+        f.seg = el('div', 'prd-seg');
+        frag.appendChild(f.seg);
+      }
       f.seg.appendChild(lineEl(f.lines[i]));
       const ts = f.threadsAt.get(i);
       if (ts) {
         f.seg = null;
-        ts.forEach((t) => { t.inlineEl = threadEl(t, { inline: true }); f.holder.appendChild(t.inlineEl); });
+        ts.forEach((t) => { t.inlineEl = threadEl(t, { inline: true }); attachTarget(t.inlineEl); });
       }
     }
+    if (frag.childNodes.length > 0) f.holder.appendChild(frag);
     if (n > f.rendered) f.rendered = n;
     updateMore(f);
   }

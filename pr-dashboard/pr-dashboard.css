@@ -196,6 +196,8 @@
   padding: 9px 12px;
   border-bottom: 1px solid var(--prd-border);
   cursor: pointer;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 72px;
 }
 #pr-dashboard-container .prd-pr:hover { background: var(--prd-panel); }
 #pr-dashboard-container .prd-pr.active {
@@ -1163,7 +1165,11 @@
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 10px;
 }
-#pr-dashboard-container .prd-seg { overflow-x: auto; }
+#pr-dashboard-container .prd-seg {
+  overflow-x: auto;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 200px;
+}
 #pr-dashboard-container .prd-ln { display: flex; min-width: max-content; white-space: pre; }
 #pr-dashboard-container .prd-ln .g {
   width: 40px;
