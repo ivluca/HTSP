@@ -98,8 +98,8 @@
 }
 
 #jv-empty-state svg {
-  stroke: var(--border-color, #dadce0);
-  opacity: 0.6;
+  stroke: var(--md-on-surface-variant);
+  opacity: 0.75;
 }
 
 #jv-empty-state p {

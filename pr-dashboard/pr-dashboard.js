@@ -4,11 +4,9 @@
 
   const DEFAULT_API_BASE = 'http://127.0.0.1:8765';
   const PAGE = 20;
-  const INITIAL_LINES = 1200;
   const POOL_LIMIT = 300;
   const POLL_INTERVAL_MS = 45000;
   const VALID_STATES = ['open', 'merged', 'closed', 'all'];
-  const TABS = [['conv', 'Conversation'], ['files', 'Files changed']];
   const SVG_NS = 'http://www.w3.org/2000/svg';
 
   let root = null;
@@ -34,14 +32,7 @@
     meta: { repo: '', branch: '', author: '' },
     listReq: 0,
     detailReq: 0,
-    diffReq: 0,
-    diffFor: null,
-    diffNote: '',
-    files: null,
-    filesStale: true,
     listScroll: 0,
-    navList: [],
-    navIdx: -1,
     extra: {},
     avatars: {},
     lastLoad: 0,
@@ -167,36 +158,35 @@
   function badge(text, color) { return el('span', 'prd-badge c-' + color, text); }
   function dot(color) { return el('span', 'prd-dot c-' + color); }
 
-  // Monochrome line icons (24x24 grid), drawn with DOM APIs.
-  const USER_BODY = 'M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2';
+  // Solar Linear icons (24x24 grid), drawn with DOM APIs.
   const ICONS = {
-    back: [['path', { d: 'M19 12H5M12 19l-7-7 7-7' }]],
-    external: [['path', { d: 'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6' }], ['path', { d: 'M15 3h6v6M10 14L21 3' }]],
-    github: [['path', { d: 'M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22' }]],
-    copy: [['rect', { x: 9, y: 9, width: 13, height: 13, rx: 2 }], ['path', { d: 'M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1' }]],
-    check: [['path', { d: 'M20 6L9 17l-5-5' }]],
-    x: [['path', { d: 'M18 6L6 18M6 6l12 12' }]],
-    up: [['path', { d: 'M18 15l-6-6-6 6' }]],
-    down: [['path', { d: 'M6 9l6 6 6-6' }]],
-    bottom: [['path', { d: 'M12 3v13M6 11l6 6 6-6M5 21h14' }]],
-    refresh: [['path', { d: 'M23 4v6h-6M1 20v-6h6' }], ['path', { d: 'M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15' }]],
-    pr: [['circle', { cx: 18, cy: 18, r: 3 }], ['circle', { cx: 6, cy: 6, r: 3 }], ['path', { d: 'M13 6h3a2 2 0 0 1 2 2v7M6 9v12' }]],
-    merge: [['circle', { cx: 18, cy: 18, r: 3 }], ['circle', { cx: 6, cy: 6, r: 3 }], ['path', { d: 'M6 21V9a9 9 0 0 0 9 9' }]],
-    checkCircle: [['path', { d: 'M22 11.08V12a10 10 0 1 1-5.93-9.14' }], ['path', { d: 'M22 4L12 14.01l-3-3' }]],
-    xCircle: [['circle', { cx: 12, cy: 12, r: 10 }], ['path', { d: 'M15 9l-6 6M9 9l6 6' }]],
-    clock: [['circle', { cx: 12, cy: 12, r: 10 }], ['path', { d: 'M12 6v6l4 2' }]],
-    minusCircle: [['circle', { cx: 12, cy: 12, r: 10 }], ['path', { d: 'M8 12h8' }]],
-    userCheck: [['path', { d: USER_BODY }], ['circle', { cx: 8.5, cy: 7, r: 4 }], ['path', { d: 'M17 11l2 2 4-4' }]],
-    userX: [['path', { d: USER_BODY }], ['circle', { cx: 8.5, cy: 7, r: 4 }], ['path', { d: 'M18 8l5 5M23 8l-5 5' }]],
-    user: [['path', { d: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2' }], ['circle', { cx: 12, cy: 7, r: 4 }]],
-    tag: [['path', { d: 'M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z' }], ['circle', { cx: 7, cy: 7, r: 1.2 }]],
-    commit: [['circle', { cx: 12, cy: 12, r: 4 }], ['path', { d: 'M1.05 12H8M16 12h6.95' }]],
-    eye: [['path', { d: 'M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z' }], ['circle', { cx: 12, cy: 12, r: 3 }]],
-    edit: [['path', { d: 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z' }]],
-    trash: [['path', { d: 'M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6' }]],
-    flag: [['path', { d: 'M5 21V4M5 4h14l-2 4 2 4H5' }]],
-    warn: [['path', { d: 'M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01' }]],
-    branch: [['path', { d: 'M6 3v12' }], ['circle', { cx: 18, cy: 6, r: 3 }], ['circle', { cx: 6, cy: 18, r: 3 }], ['path', { d: 'M18 9a9 9 0 0 1-9 9' }]],
+    back: [['path', { d: 'M20 12H4M10 18L4 12L10 6' }]],
+    external: [['path', { d: 'M13 11L22 2M22 7.34375V2H16.6562' }], ['path', { d: 'M22 12C22 16.714 22 19.0711 20.5355 20.5355C19.0711 22 16.714 22 12 22C7.28595 22 4.92893 22 3.46447 20.5355C2 19.0711 2 16.714 2 12C2 7.28595 2 4.92893 3.46447 3.46447C4.92893 2 7.28595 2 12 2' }]],
+    github: [['path', { d: 'M22 12C22 17.5228 17.5228 22 12 22C6.47715 22 2 17.5228 2 12C2 6.47715 6.47715 2 12 2C17.5228 2 22 6.47715 22 12Z' }], ['path', { d: 'M15.5 9L15.6716 9.17157C17.0049 10.5049 17.6716 11.1716 17.6716 12C17.6716 12.8284 17.0049 13.4951 15.6716 14.8284L15.5 15' }], ['path', { d: 'M13.2939 7.17038L11.9998 12L10.7058 16.8296' }], ['path', { d: 'M8.4997 9L8.32813 9.17157C6.99479 10.5049 6.32812 11.1716 6.32812 12C6.32812 12.8284 6.99479 13.4951 8.32813 14.8284L8.4997 15' }]],
+    copy: [['path', { d: 'M12 22H15C17.8284 22 19.2426 22 20.1213 21.1213C21 20.2426 21 18.8284 21 16V11C21 8.17157 21 6.75736 20.1213 5.87868C19.2426 5 17.8284 5 15 5H12C9.17157 5 7.75736 5 6.87868 5.87868C6 6.75736 6 8.17157 6 11V16C6 18.8284 6 20.2426 6.87868 21.1213C7.75736 22 9.17157 22 12 22Z' }], ['path', { d: 'M6 19C4.34315 19 3 17.6569 3 16V10C3 6.22876 3 4.34315 4.17157 3.17157C5.34315 2 7.22876 2 11 2H15C16.6569 2 18 3.34315 18 5' }]],
+    check: [['path', { d: 'M7 12.9L10.1429 16.5L18 7.5' }]],
+    x: [['path', { d: 'M19.0068 5L5.00684 19' }], ['path', { d: 'M19 19L5 5' }]],
+    up: [['path', { d: 'M19 15L12 9L5 15' }]],
+    down: [['path', { d: 'M19 9L12 15L5 9' }]],
+    bottom: [['path', { d: 'M19 11L12 17L5 11' }], ['path', { d: 'M19 7L12 13L5 7' }]],
+    refresh: [['path', { d: 'M3.67981 13L3.67981 11.3333C3.67981 6.73096 7.4402 3 12.0789 3C15.1178 3 17.7799 4.60136 19.2545 7M2 11.3333L3.67981 13L5.35962 11.3333' }], ['path', { d: 'M20.3139 11V12.6667C20.3139 17.269 16.5391 21 11.8827 21C8.83213 21 6.15995 19.3986 4.67969 17M22.0001 12.6667L20.3139 11L18.6277 12.6667' }]],
+    pr: [['path', { d: 'M8 5C8 6.65685 6.65685 8 5 8C3.34315 8 2 6.65685 2 5C2 3.34315 3.34315 2 5 2C6.65685 2 8 3.34315 8 5Z' }], ['path', { d: 'M8 19.7354C8 21.3923 6.65685 22.7354 5 22.7354C3.34315 22.7354 2 21.3923 2 19.7354C2 18.0786 3.34315 16.7354 5 16.7354C6.65685 16.7354 8 18.0786 8 19.7354Z' }], ['path', { d: 'M5 16.7354L5 8' }], ['path', { d: 'M22 19.0039C22 20.6608 20.6569 22.0039 19 22.0039C17.3431 22.0039 16 20.6608 16 19.0039C16 17.3471 17.3431 16.0039 19 16.0039C20.6569 16.0039 22 17.3471 22 19.0039Z' }], ['path', { d: 'M12 5L16.3138 5.00405C17.1858 5.00405 17.7485 5.37787 18.0143 5.61058L18.0143 5.61061C18.1264 5.70871 18.1824 5.75776 18.2043 5.77944C18.2262 5.80112 18.2764 5.85744 18.3769 5.97008C18.6146 6.23656 18.9997 6.80422 18.9997 7.68575L19 16M15 8L12 5L15 2' }]],
+    merge: [['path', { d: 'M8 5C8 6.6569 6.6569 8 5 8C3.3431 8 2 6.6569 2 5C2 3.3431 3.3431 2 5 2C6.6569 2 8 3.3431 8 5Z' }], ['path', { d: 'M22 19C22 20.6569 20.6569 22 19 22C17.3431 22 16 20.6569 16 19C16 17.3431 17.3431 16 19 16C20.6569 16 22 17.3431 22 19Z' }], ['path', { d: 'M5 8V22' }], ['path', { d: 'M5 8C5 14.5 9.5 19 16 19' }]],
+    checkCircle: [['circle', { cx: 12, cy: 12, r: 10 }], ['path', { d: 'M8.5 12.5L10.5 14.5L15.5 9.5' }]],
+    xCircle: [['circle', { cx: 12, cy: 12, r: 10 }], ['path', { d: 'M14.5 9.50002L12 12M12 12L9.5 14.5M12 12L9.49998 9.5M12 12L14.5 14.5' }]],
+    clock: [['circle', { cx: 12, cy: 12, r: 10 }], ['path', { d: 'M12 8V12L14.5 14.5' }]],
+    minusCircle: [['circle', { cx: 12, cy: 12, r: 10 }], ['path', { d: 'M15 12H9' }]],
+    userCheck: [['circle', { cx: 12, cy: 6, r: 4 }], ['path', { d: 'M16.666 16L17.4995 17L19.3327 15.1111' }], ['path', { d: 'M22 16C22 18.2091 20.2091 20 18 20C15.7909 20 14 18.2091 14 16C14 13.7909 15.7909 12 18 12C20.2091 12 22 13.7909 22 16Z' }], ['path', { d: 'M15.02 13.3317C14.0882 13.1178 13.0685 13 12 13C7.58172 13 4 15.0147 4 17.5C4 19.9853 4 22 12 22C17.5794 22 19.2676 21.02 19.7784 19.5839' }]],
+    userX: [['circle', { cx: 12, cy: 6, r: 4 }], ['path', { d: 'M15.666 16.6667L16.9995 18.0002M16.9995 18.0002L18.3327 19.3333M16.9995 18.0002L18.333 16.6667M16.9995 18.0002L15.6663 19.3333' }], ['path', { d: 'M21 18C21 20.2091 19.2091 22 17 22C15.8869 22 14.8799 21.5453 14.1548 20.8115C13.4408 20.089 13 19.096 13 18C13 15.8976 14.6221 14.174 16.683 14.0124C16.7876 14.0042 16.8933 14 17 14C19.2091 14 21 15.7909 21 18Z' }], ['path', { d: 'M16.683 14.0124C15.4431 13.3838 13.8093 13.0019 12.019 13.0019C8.14253 13.0019 5 14.7924 5 17.001C5 19.2096 8.14253 21 12.019 21C12.7637 21 13.4813 20.9339 14.1548 20.8115' }]],
+    user: [['circle', { cx: 12, cy: 6, r: 4 }], ['path', { d: 'M20 17.5C20 19.9853 20 22 12 22C4 22 4 19.9853 4 17.5C4 15.0147 7.58172 13 12 13C16.4183 13 20 15.0147 20 17.5Z' }]],
+    tag: [['path', { d: 'M2.85574 7.39057L2.57231 8.61875C2.08083 10.7485 1.83509 11.8134 2.12264 12.816C2.41018 13.8186 3.18295 14.5914 4.72848 16.1369L6.55812 17.9665C9.24711 20.6555 10.5916 22 12.2623 22C13.933 22 15.2775 20.6555 17.9665 17.9665C20.6555 15.2775 22 13.933 22 12.2623C22 10.5916 20.6555 9.24711 17.9665 6.55812L16.1369 4.72848C14.5914 3.18295 13.8186 2.41018 12.816 2.12264C11.8134 1.83509 10.7485 2.08083 8.61875 2.57231L7.39057 2.85574C5.59881 3.26922 4.70292 3.47597 4.08944 4.08944C3.47597 4.70292 3.26922 5.59881 2.85574 7.39057Z' }], ['circle', { cx: 8.607, cy: 8.879, r: 2 }], ['path', { d: 'M11.5413 18.4998L18.5203 11.5205' }]],
+    commit: [['path', { d: 'M15 11.9971C15 13.6539 13.6569 14.9971 12 14.9971C10.3431 14.9971 9 13.6539 9 11.9971C9 10.3402 10.3431 8.99707 12 8.99707C13.6569 8.99707 15 10.3402 15 11.9971Z' }], ['path', { d: 'M2 11.9971L9 11.9971' }], ['path', { d: 'M15 12.002L22 12.002' }]],
+    eye: [['path', { d: 'M12 4C7.81811 4 4.97196 6.49956 3.27489 8.70433C2.42496 9.80853 2 10.3606 2 12C2 13.6394 2.42496 14.1915 3.27489 15.2957C4.97196 17.5004 7.81811 20 12 20C16.1819 20 19.028 17.5004 20.7251 15.2957C21.575 14.1915 22 13.6394 22 12C22 10.3606 21.575 9.80853 20.7251 8.70433C19.028 6.49956 16.1819 4 12 4Z' }], ['path', { d: 'M15 12C15 13.6569 13.6569 15 12 15C10.3431 15 9 13.6569 9 12C9 10.3431 10.3431 9 12 9C13.6569 9 15 10.3431 15 12Z' }]],
+    edit: [['path', { d: 'M4 22H20' }], ['path', { d: 'M13.8881 3.66293L14.6296 2.92142C15.8581 1.69286 17.85 1.69286 19.0786 2.92142C20.3071 4.14999 20.3071 6.14188 19.0786 7.37044L18.3371 8.11195M13.8881 3.66293C13.8881 3.66293 13.9807 5.23862 15.3711 6.62894C16.7614 8.01926 18.3371 8.11195 18.3371 8.11195M13.8881 3.66293L7.07106 10.4799C6.60933 10.9416 6.37846 11.1725 6.17992 11.4271C5.94571 11.7273 5.74491 12.0522 5.58107 12.396C5.44219 12.6874 5.33894 12.9972 5.13245 13.6167L4.25745 16.2417M4.25745 16.2417L4.04356 16.8833C3.94194 17.1882 4.02128 17.5243 4.2485 17.7515C4.47573 17.9787 4.81182 18.0581 5.11667 17.9564L5.75834 17.7426L8.38334 16.8675C9.00282 16.6611 9.31256 16.5578 9.60398 16.4189C9.94775 16.2551 10.2727 16.0543 10.5729 15.8201C10.8275 15.6215 11.0584 15.3907 11.5201 14.9289L18.3371 8.11195M5.75834 17.7426L4.25745 16.2417' }]],
+    trash: [['path', { d: 'M20.5001 6H3.5' }], ['path', { d: 'M18.8332 8.5L18.3732 15.3991C18.1962 18.054 18.1077 19.3815 17.2427 20.1907C16.3777 21 15.0473 21 12.3865 21H11.6132C8.95235 21 7.62195 21 6.75694 20.1907C5.89194 19.3815 5.80344 18.054 5.62644 15.3991L5.1665 8.5' }], ['path', { d: 'M9.5 11L10 16' }], ['path', { d: 'M14.5 11L14 16' }], ['path', { d: 'M6.5 6C6.55588 6 6.58382 6 6.60915 5.99936C7.43259 5.97849 8.15902 5.45491 8.43922 4.68032C8.44784 4.65649 8.45667 4.62999 8.47434 4.57697L8.57143 4.28571L8.57143 4.2857C8.65431 4.03708 8.69575 3.91275 8.75071 3.8072C8.97001 3.38607 9.37574 3.09364 9.84461 3.01877C9.96213 3 10.0932 3 10.3553 3H13.6447C13.9068 3 14.0379 3 14.1554 3.01877C14.6243 3.09364 15.03 3.38607 15.2493 3.8072C15.3043 3.91276 15.3457 4.03708 15.4286 4.28571L15.5257 4.57697L15.5258 4.57733C15.5433 4.63004 15.5522 4.65656 15.5608 4.68032C15.841 5.45491 16.5674 5.97849 17.3909 5.99936C17.4162 6 17.4441 6 17.5 6' }]],
+    flag: [['path', { d: 'M5 22V14M5 14V4M5 14L7.47067 13.5059C9.1212 13.1758 10.8321 13.3328 12.3949 13.958C14.0885 14.6354 15.9524 14.7619 17.722 14.3195L17.9364 14.2659C18.5615 14.1096 19 13.548 19 12.9037V5.53669C19 4.75613 18.2665 4.18339 17.5092 4.3727C15.878 4.78051 14.1597 4.66389 12.5986 4.03943L12.3949 3.95797C10.8321 3.33284 9.1212 3.17576 7.47067 3.50587L5 4M5 4V2' }]],
+    warn: [['path', { d: 'M11.6363 21H12.3637C17.7864 21 20.4978 21 21.5937 19.428C22.6897 17.856 21.4771 15.7061 19.0519 11.4063L18.6883 10.7615C15.7699 5.58716 14.3107 3 12 3C9.68925 3 8.23007 5.58716 5.31171 10.7615L4.94805 11.4063C2.52291 15.7061 1.31034 17.856 2.40626 19.428C3.50217 21 6.21356 21 11.6363 21Z' }], ['path', { d: 'M12 8V13' }], ['path', { d: 'M12 16H12.0001' }]],
+    branch: [['path', { d: 'M9 4.5C9 5.88071 7.88071 7 6.5 7C5.11929 7 4 5.88071 4 4.5C4 3.11929 5.11929 2 6.5 2C7.88071 2 9 3.11929 9 4.5Z' }], ['path', { d: 'M20.1816 7.5C20.1816 8.88071 19.0624 10 17.6816 10C16.3009 10 15.1816 8.88071 15.1816 7.5C15.1816 6.11929 16.3009 5 17.6816 5C19.0624 5 20.1816 6.11929 20.1816 7.5Z' }], ['path', { d: 'M9 19.5C9 20.8807 7.88071 22 6.5 22C5.11929 22 4 20.8807 4 19.5C4 18.1193 5.11929 17 6.5 17C7.88071 17 9 18.1193 9 19.5Z' }], ['path', { d: 'M6.5 17L6.5 7' }], ['path', { d: 'M17.6821 10C17.6821 12.3383 15.4514 13.5914 12.0878 13.5914C8.72419 13.5914 6.5 14.6747 6.5 17' }]],
   };
 
   function icon(name, size) {
@@ -867,16 +857,15 @@
     const pill = $('#prd-hpill');
     if (pill) { pill.textContent = ''; pill.appendChild(statePill(d)); }
     const n = d.commitCount;
-    const merged = (d.state || '').toUpperCase() === 'MERGED';
     const line = el('span', 'prd-mline');
     line.appendChild(el('b', '', pr.author));
-    let verb = merged ? ' merged ' : ' wants to merge ';
-    if (typeof n === 'number') verb += n + (n === 1 ? ' commit' : ' commits');
-    else verb += 'changes';
-    line.appendChild(document.createTextNode(verb + ' into '));
+    if (typeof n === 'number') {
+      line.appendChild(document.createTextNode(' · ' + n + (n === 1 ? ' commit' : ' commits')));
+    }
+    line.appendChild(document.createTextNode(' · '));
     const bc = el('span', 'prd-branch prd-bchip', pr.baseRefName); bc.title = pr.baseRefName;
     line.appendChild(bc);
-    line.appendChild(document.createTextNode(' from '));
+    line.appendChild(document.createTextNode(' ⇠ '));
     const hc = el('span', 'prd-branch prd-bchip', pr.headRefName); hc.title = pr.headRefName;
     line.appendChild(hc);
     line.appendChild(copyButton(() => pr.headRefName, 'Copy branch name'));
@@ -888,29 +877,6 @@
       line.appendChild(cf);
     }
     meta.appendChild(line);
-  }
-
-  function setTabCount(key, n) {
-    const b = $('.prd-tab[data-tab="' + key + '"] .prd-cnt');
-    if (!b) return;
-    b.hidden = n === null || n === undefined;
-    b.textContent = String(n);
-  }
-
-  function showTab(key) {
-    S.tab = key;
-    saveSessionState();
-    if (root) {
-      root.querySelectorAll('.prd-tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === key));
-    }
-    TABS.forEach(([k]) => {
-      const p = $('#prd-pane-' + k);
-      if (p) p.hidden = k !== key;
-    });
-    if (key === 'files') {
-      if (S.diffFor !== S.selected) loadDiff();
-      else if (S.filesStale) maybeRenderFiles();
-    }
   }
 
   function syncRefreshBtn() {
@@ -963,10 +929,24 @@
     row.appendChild(pill);
 
     const h = el('h2');
-    h.title = pr.title + ' #' + pr.number;
-    h.appendChild(document.createTextNode(pr.title + ' '));
-    h.appendChild(el('span', 'n', '#' + pr.number));
+    h.title = pr.title;
+    h.textContent = pr.title;
     row.appendChild(h);
+
+    const numBtn = el('button', 'prd-prnum', '#' + pr.number);
+    numBtn.type = 'button';
+    numBtn.title = 'Copy PR number (' + pr.number + ')';
+    numBtn.addEventListener('click', async (ev) => {
+      ev.stopPropagation();
+      const ok = await copyText(String(pr.number));
+      numBtn.classList.toggle('copied', ok);
+      numBtn.textContent = ok ? '#' + pr.number + ' ✓' : 'Failed';
+      setTimeout(() => {
+        numBtn.classList.remove('copied');
+        numBtn.textContent = '#' + pr.number;
+      }, 1200);
+    });
+    row.appendChild(numBtn);
 
     row.appendChild(iconLink('github', 'Open on GitHub', pr.url, 'prd-btn prd-ib'));
 
@@ -983,27 +963,11 @@
     meta.id = 'prd-hmeta';
     top.appendChild(meta);
     head.appendChild(top);
-
-    const tabs = el('div', 'prd-tabs');
-    tabs.id = 'prd-tabs';
-    TABS.forEach(([key, label]) => {
-      const b = el('button', 'prd-tab', label);
-      b.type = 'button';
-      b.dataset.tab = key;
-      const n = el('span', 'prd-cnt');
-      n.hidden = true;
-      b.appendChild(n);
-      b.addEventListener('click', () => showTab(key));
-      tabs.appendChild(b);
-    });
-    head.appendChild(tabs);
     box.appendChild(head);
 
-    TABS.forEach(([key]) => {
-      const p = el('div', 'prd-pane');
-      p.id = 'prd-pane-' + key;
-      box.appendChild(p);
-    });
+    const pane = el('div', 'prd-pane');
+    pane.id = 'prd-pane-conv';
+    box.appendChild(pane);
 
     if (headObserver) headObserver.disconnect();
     if (typeof ResizeObserver !== 'undefined') {
@@ -1012,9 +976,7 @@
     }
 
     renderHeaderMeta(pr);
-    setTabCount('files', pr.changedFiles);
     syncTabsHeight();
-    showTab(S.tab);
   }
 
   // ── Conversation tab ─────────────────────────────────────────────────────
@@ -1534,7 +1496,6 @@
       items.push({ t: t.comments.length ? t.comments[0].createdAt : null, node: () => timelineThread(t) });
     });
 
-    setTabCount('conv', items.length);
     const merged = items.concat((d.events || []).map((e) => ({ t: e.at, ev: e })));
     merged.sort((a, b) => new Date(a.t || 0) - new Date(b.t || 0));
     const rows = coalesce(merged, d);
@@ -1561,9 +1522,8 @@
     btn.disabled = true;
     btn.classList.add('prd-spin');
     try {
-      S.diffFor = null;
       loadPRs(true);
-      const [ok] = await Promise.all([loadDetail(n, true), S.tab === 'files' ? loadDiff() : Promise.resolve()]);
+      const ok = await loadDetail(n, true);
       if (ok === false) toast('Refresh failed. Check the connection to PR Dashboard service and try again.', 'err', 5000);
     } finally {
       btn.disabled = false;
@@ -1583,11 +1543,9 @@
       if (my !== S.detailReq || number !== S.selected) return;
       S.detail = d;
       mergeAvatars(d.avatars);
-      S.filesStale = true;
       const pr = findPR(number);
       if (pr) renderHeaderMeta(pr);
       renderConversation();
-      if (S.tab === 'files') maybeRenderFiles();
       return true;
     } catch (e) {
       if (my !== S.detailReq || number !== S.selected) return;
@@ -1601,283 +1559,6 @@
         }
       }
       return false;
-    }
-  }
-
-  // ── Files changed tab ────────────────────────────────────────────────────
-  function parseDiff(text) {
-    const files = [];
-    let cur = null;
-    let inHunk = false;
-    let o = 0, n = 0;
-    for (const raw of (text || '').split('\n')) {
-      if (raw.startsWith('diff --git ')) {
-        const m = /^diff --git a\/(.+?) b\/(.+)$/.exec(raw);
-        cur = {
-          name: m ? (m[1] === m[2] ? m[2] : m[1] + ' → ' + m[2]) : raw.slice(11),
-          path: m ? m[2] : '', adds: 0, dels: 0, binary: false, lines: [],
-          leftIdx: new Map(), rightIdx: new Map(), threadsAt: new Map(), unplaced: [],
-          rendered: 0, init: false, details: null, holder: null, moreEl: null, seg: null,
-        };
-        cur.lines.push({ k: 'm', g1: '', g2: '', s: '', t: raw });
-        files.push(cur);
-        inHunk = false;
-        continue;
-      }
-      if (!cur) continue;
-      if (raw.startsWith('@@')) {
-        const m = /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(raw);
-        if (m) { o = parseInt(m[1], 10); n = parseInt(m[2], 10); }
-        inHunk = true;
-        cur.lines.push({ k: 'h', g1: '', g2: '', s: '', t: raw });
-      } else if (inHunk && raw.startsWith('+')) {
-        cur.adds++;
-        cur.rightIdx.set(n, cur.lines.length);
-        cur.lines.push({ k: 'a', g1: '', g2: String(n++), s: '+', t: raw.slice(1) });
-      } else if (inHunk && raw.startsWith('-')) {
-        cur.dels++;
-        cur.leftIdx.set(o, cur.lines.length);
-        cur.lines.push({ k: 'd', g1: String(o++), g2: '', s: '-', t: raw.slice(1) });
-      } else if (inHunk && raw.startsWith(' ')) {
-        cur.leftIdx.set(o, cur.lines.length);
-        cur.rightIdx.set(n, cur.lines.length);
-        cur.lines.push({ k: '', g1: String(o++), g2: String(n++), s: '', t: raw.slice(1) });
-      } else if (raw !== '') {
-        if (raw.startsWith('Binary files') || raw.startsWith('GIT binary patch')) cur.binary = true;
-        cur.lines.push({ k: 'm', g1: '', g2: '', s: '', t: raw });
-      }
-    }
-    return files;
-  }
-
-  function updateMore(f) {
-    if (f.moreEl) { f.moreEl.remove(); f.moreEl = null; }
-    if (f.rendered < f.lines.length) {
-      const more = el('div', 'prd-more');
-      const b = el('button', '', 'Show more (' + (f.lines.length - f.rendered) + ' lines left)');
-      b.type = 'button';
-      b.addEventListener('click', () => fillTo(f, f.rendered + INITIAL_LINES * 2));
-      more.appendChild(b);
-      f.code.appendChild(more);
-      f.moreEl = more;
-    }
-  }
-
-  function fillTo(f, n) {
-    n = Math.min(n, f.lines.length);
-    if (!f.init) {
-      f.init = true;
-      if (f.unplaced.length) {
-        const box = el('div', 'prd-card inl');
-        box.style.marginLeft = '10px';
-        box.appendChild(el('div', 'prd-ch', 'Comments that do not match a line of the current diff'));
-        f.unplaced.forEach((t) => {
-          t.inlineEl = threadEl(t, { hunk: true });
-          t.inlineEl.style.margin = '0';
-          t.inlineEl.style.borderRadius = '0';
-          box.appendChild(t.inlineEl);
-        });
-        f.holder.appendChild(box);
-      }
-    }
-    const frag = document.createDocumentFragment();
-    const attachTarget = (node) => {
-      if (f.seg && f.seg.parentNode === f.holder) f.holder.appendChild(node);
-      else frag.appendChild(node);
-    };
-    for (let i = f.rendered; i < n; i++) {
-      if (!f.seg) {
-        f.seg = el('div', 'prd-seg');
-        frag.appendChild(f.seg);
-      }
-      f.seg.appendChild(lineEl(f.lines[i]));
-      const ts = f.threadsAt.get(i);
-      if (ts) {
-        f.seg = null;
-        ts.forEach((t) => { t.inlineEl = threadEl(t, { inline: true }); attachTarget(t.inlineEl); });
-      }
-    }
-    if (frag.childNodes.length > 0) f.holder.appendChild(frag);
-    if (n > f.rendered) f.rendered = n;
-    updateMore(f);
-  }
-
-  function attachThreads(files, threads) {
-    const byPath = new Map(files.map((f) => [f.path, f]));
-    const orphans = [];
-    files.forEach((f) => { f.threadsAt = new Map(); f.unplaced = []; });
-    (threads || []).forEach((t) => { t.inlineEl = null; t.fileRef = null; t.lineIdx = -1; });
-    (threads || []).forEach((t) => {
-      const f = byPath.get(t.path);
-      if (!f) { orphans.push(t); return; }
-      t.fileRef = f;
-      const map = t.side === 'LEFT' ? f.leftIdx : f.rightIdx;
-      const idx = t.line ? map.get(t.line) : undefined;
-      if (idx === undefined) { f.unplaced.push(t); return; }
-      t.lineIdx = idx;
-      if (!f.threadsAt.has(idx)) f.threadsAt.set(idx, []);
-      f.threadsAt.get(idx).push(t);
-    });
-    return orphans;
-  }
-
-  function maybeRenderFiles() {
-    if (S.detail && S.files && S.diffFor === S.selected) renderFilesPane();
-  }
-
-  function navThread(delta, counter) {
-    const list = S.navList;
-    if (!list.length) return;
-    S.navIdx = S.navIdx < 0 ? (delta > 0 ? 0 : list.length - 1) : (S.navIdx + delta + list.length) % list.length;
-    const t = list[S.navIdx];
-    if (t.fileRef) {
-      t.fileRef.details.open = true;
-      fillTo(t.fileRef, Math.max(t.lineIdx + 1, INITIAL_LINES));
-    }
-    counter.textContent = 'Unresolved ' + (S.navIdx + 1) + ' / ' + list.length;
-    if (t.inlineEl) {
-      t.inlineEl.scrollIntoView({ block: 'center' });
-      t.inlineEl.classList.add('prd-flash');
-      setTimeout(() => t.inlineEl && t.inlineEl.classList.remove('prd-flash'), 1500);
-    }
-  }
-
-  function renderFilesPane() {
-    const pane = $('#prd-pane-files');
-    if (!pane) return;
-    S.filesStale = false;
-    pane.textContent = '';
-    const files = S.files;
-    const d = S.detail;
-    const orphans = attachThreads(files, d.threads);
-    setTabCount('files', files.length);
-
-    const adds = files.reduce((a, f) => a + f.adds, 0);
-    const dels = files.reduce((a, f) => a + f.dels, 0);
-    const order = new Map(files.map((f, i) => [f, i]));
-    S.navList = (d.threads || []).filter((t) => !t.resolved).sort((a, b) => {
-      const fa = a.fileRef ? order.get(a.fileRef) : -1, fb = b.fileRef ? order.get(b.fileRef) : -1;
-      return (fa - fb) || (a.lineIdx - b.lineIdx);
-    });
-    S.navIdx = -1;
-
-    const tool = el('div', 'prd-ftool');
-    const sum = el('span');
-    sum.appendChild(document.createTextNode(files.length + ' files '));
-    sum.appendChild(el('span', 'prd-add', '+' + adds));
-    sum.appendChild(document.createTextNode(' '));
-    sum.appendChild(el('span', 'prd-del', '-' + dels));
-    tool.appendChild(sum);
-    tool.appendChild(el('span', 'prd-sp'));
-    const counter = el('span', 'prd-meta', 'Unresolved: ' + S.navList.length);
-    const prev = iconButton('up', 'Previous unresolved thread', 'prd-ib');
-    const next = iconButton('down', 'Next unresolved thread', 'prd-ib');
-    prev.disabled = next.disabled = S.navList.length === 0;
-    prev.addEventListener('click', () => navThread(-1, counter));
-    next.addEventListener('click', () => navThread(1, counter));
-    tool.appendChild(counter);
-    tool.appendChild(prev);
-    tool.appendChild(next);
-    pane.appendChild(tool);
-
-    if (S.diffNote) pane.appendChild(el('div', 'prd-note', S.diffNote));
-    if (d.threadsError) pane.appendChild(el('div', 'prd-error', 'Could not load review threads: ' + d.threadsError));
-
-    if (orphans.length) {
-      const box = el('div', 'prd-card inl');
-      box.style.margin = '10px 12px';
-      box.appendChild(el('div', 'prd-ch', 'Comments on files not part of current diff (' + orphans.length + ')'));
-      orphans.forEach((t) => {
-        t.inlineEl = threadEl(t, { hunk: true });
-        t.inlineEl.style.margin = '0';
-        t.inlineEl.style.borderRadius = '0';
-        box.appendChild(t.inlineEl);
-      });
-      pane.appendChild(box);
-    }
-
-    if (!files.length) {
-      pane.appendChild(el('div', 'prd-empty', 'This pull request has no diff.'));
-      return;
-    }
-
-    const fl = el('details', 'prd-flist');
-    fl.open = files.length <= 40;
-    fl.appendChild(el('summary', '', 'Changed files (' + files.length + ')'));
-    const sc = el('div', 'prd-scroll');
-    let lastDir = null;
-    [...files].sort((a, b) => a.path.localeCompare(b.path)).forEach((f) => {
-      const i = f.path.lastIndexOf('/');
-      const dir = i >= 0 ? f.path.slice(0, i) : '';
-      if (dir !== lastDir) { sc.appendChild(el('div', 'prd-fdir', dir || '(root)')); lastDir = dir; }
-      const row = el('div', 'prd-frow');
-      row.appendChild(el('span', 'prd-fn prd-mono', i >= 0 ? f.path.slice(i + 1) : f.path));
-      const un = [...f.threadsAt.values()].flat().concat(f.unplaced).filter((t) => !t.resolved).length;
-      if (un) row.appendChild(badge(un + ' unresolved', 'yellow'));
-      const st = el('span', 'prd-meta');
-      st.appendChild(el('span', 'prd-add', '+' + f.adds));
-      st.appendChild(el('span', 'prd-del', '-' + f.dels));
-      row.appendChild(st);
-      row.addEventListener('click', () => {
-        f.details.open = true;
-        fillTo(f, INITIAL_LINES);
-        f.details.scrollIntoView({ block: 'start' });
-      });
-      sc.appendChild(row);
-    });
-    fl.appendChild(sc);
-    pane.appendChild(fl);
-
-    files.forEach((f) => {
-      const det = el('details', 'prd-file');
-      const sm = el('summary');
-      sm.appendChild(el('span', 'prd-fname', f.name));
-      if (f.binary) sm.appendChild(el('span', 'prd-lbl', 'binary')).style.background = 'var(--prd-panel2)';
-      const un = [...f.threadsAt.values()].flat().concat(f.unplaced).filter((t) => !t.resolved).length;
-      if (un) sm.appendChild(badge(un + ' unresolved', 'yellow'));
-      const st = el('span', 'prd-meta');
-      st.appendChild(el('span', 'prd-add', '+' + f.adds));
-      st.appendChild(el('span', 'prd-del', '-' + f.dels));
-      sm.appendChild(st);
-      det.appendChild(sm);
-      f.code = el('div', 'prd-code');
-      f.holder = el('div');
-      f.code.appendChild(f.holder);
-      det.appendChild(f.code);
-      f.details = det;
-      f.rendered = 0; f.init = false; f.seg = null; f.moreEl = null;
-      det.addEventListener('toggle', () => { if (det.open) fillTo(f, INITIAL_LINES); });
-      if (files.length <= 5 || un) det.open = true;
-      pane.appendChild(det);
-      if (det.open) fillTo(f, INITIAL_LINES);
-    });
-  }
-
-  async function loadDiff() {
-    const number = S.selected;
-    const my = ++S.diffReq;
-    const pane = $('#prd-pane-files');
-    renderLoading(pane, 'Loading diff');
-    try {
-      const data = await api('/api/diff?number=' + number);
-      if (my !== S.diffReq || number !== S.selected) return;
-      S.files = parseDiff(data.diff);
-      S.diffNote = data.note || '';
-      S.diffFor = number;
-      S.filesStale = true;
-      setTabCount('files', S.files.length);
-      if (S.detail) maybeRenderFiles();
-      else if (pane) pane.textContent = '';
-    } catch (e) {
-      if (my !== S.diffReq || number !== S.selected) return;
-      if (pane) {
-        if (e instanceof NetworkError) {
-          renderOfflineCard(pane, e.message);
-        } else {
-          pane.textContent = '';
-          pane.appendChild(el('div', 'prd-error', 'Failed to load the diff:\n' + e.message));
-        }
-      }
     }
   }
 
@@ -1906,11 +1587,8 @@
     if (detail) detail.scrollTop = 0;
     S.selected = number;
     S.detail = null;
-    S.files = null;
-    S.diffFor = null;
-    S.filesStale = true;
     S.lastSelectedSig = prSignature(pr);
-    S.tab = initialTab === 'files' ? 'files' : 'conv';
+    S.tab = 'conv';
     if (root) {
       root.querySelectorAll('.prd-pr').forEach((n) => n.classList.toggle('active', n.dataset.number === String(number)));
     }
@@ -1932,13 +1610,10 @@
       if (!ok || !S.selected) return;
       const pr = findPR(S.selected);
       const nextSig = prSignature(pr);
-      // Only refetch PR detail/diff when list metadata shows an update (e.g. new push, comment, review, or CI change).
+      // Only refetch PR detail when list metadata shows an update (e.g. new push, comment, review, or CI change).
       if (nextSig && nextSig !== S.lastSelectedSig) {
         S.lastSelectedSig = nextSig;
-        await Promise.all([
-          loadDetail(S.selected, true),
-          S.tab === 'files' ? loadDiff() : Promise.resolve(),
-        ]);
+        await loadDetail(S.selected, true);
       }
     } finally {
       pollRunning = false;

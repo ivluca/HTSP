@@ -115,6 +115,15 @@ async function closeDuplicateTabs() {
   await forceRefreshRender();
 }
 
+function updateGroupButtonState() {
+  const groupBtn = document.querySelector('.header-actions .action-btn.folderOpen');
+  if (!groupBtn) return;
+  const count = selectedTabs.size;
+  groupBtn.disabled = count === 0;
+  groupBtn.classList.toggle('has-selection', count > 0);
+  groupBtn.title = count > 0 ? `Group Tabs (${count})` : tooltips.folderOpen;
+}
+
 function setupTabManagerHeader() {
   const tabManagerHeader = document.getElementById('tab-manager-header');
   tabManagerHeader.innerHTML = '';
@@ -137,10 +146,10 @@ function setupTabManagerHeader() {
       showGroupDialog(tabIds);
     }
   });
-  groupBtn.disabled = selectedTabs.size === 0;
 
   actions.append(mergeBtn, dedupeBtn, showLinksBtn, groupBtn);
   tabManagerHeader.append(actions);
+  updateGroupButtonState();
 }
 
 /**
@@ -411,9 +420,7 @@ async function renderBrowserTabs() {
   container.replaceChildren(fragment);
 
   document.querySelector('.action-btn.link').classList.toggle('active', showLinks);
-  
-  const groupBtn = document.querySelector('.header-actions .action-btn.folderOpen');
-  if (groupBtn) groupBtn.disabled = selectedTabs.size === 0;
+  updateGroupButtonState();
 }
 
 function syncSelectionUI() {
@@ -421,8 +428,7 @@ function syncSelectionUI() {
     const id = parseInt(el.dataset.tabId, 10);
     el.classList.toggle('is-selected', selectedTabs.has(id));
   });
-  const groupBtn = document.querySelector('.header-actions .action-btn.folderOpen');
-  if (groupBtn) groupBtn.disabled = selectedTabs.size === 0;
+  updateGroupButtonState();
 }
 
 
@@ -681,6 +687,11 @@ async function showContextMenu(x, y) {
   ];
 
   actions.forEach(item => {
+    if (item.isDanger) {
+      const divider = document.createElement('div');
+      divider.className = 'context-menu-divider';
+      menu.appendChild(divider);
+    }
     const menuItem = document.createElement('div');
     menuItem.className = 'context-menu-item';
     if (item.isDanger) {

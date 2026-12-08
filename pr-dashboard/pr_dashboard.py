@@ -506,39 +506,6 @@ def fetch_pr_detail(number):
     return detail, None
 
 
-def diff_from_files_api(number):
-    """Build a unified diff from `pulls/N/files` (read-only GET) for PRs GitHub refuses to diff (> 300 files)."""
-    owner, repo = owner_repo()
-    files = []
-    for page in range(1, 31):  # the files API serves at most 3000 files
-        path = "repos/%s/%s/pulls/%d/files?per_page=100&page=%d" % (owner, repo, number, page)
-        rc, out, err = run(["gh", "api", path], ROOT, 90)
-        if rc != 0:
-            return None, None, (err or out).strip() or "files API failed"
-        try:
-            batch = json.loads(out)
-        except ValueError:
-            return None, None, "Invalid JSON from the files API"
-        files.extend(batch)
-        if len(batch) < 100:
-            break
-    chunks = []
-    for item in files:
-        new = item.get("filename") or ""
-        old = item.get("previous_filename") or new
-        chunk = ["diff --git a/%s b/%s" % (old, new), "--- a/%s" % old, "+++ b/%s" % new]
-        if item.get("patch"):
-            chunk.append(item["patch"])
-        elif item.get("changes"):
-            chunk.append("\\ No textual diff available (binary file, or too large for the API)")
-        chunks.append("\n".join(chunk))
-    note = ("GitHub refuses the full diff of this pull request (more than 300 files), so this view is built "
-            "from the files API: %d files." % len(files))
-    if len(files) >= 3000:
-        note += " The API stops at 3000 files, so the list may be truncated."
-    return "\n".join(chunks) + "\n", note, None
-
-
 class Handler(BaseHTTPRequestHandler):
     server_version = "PRDashboard/3.0"
     protocol_version = "HTTP/1.1"
@@ -607,8 +574,6 @@ class Handler(BaseHTTPRequestHandler):
             return self._api_prs(query)
         if url.path == "/api/pr":
             return self._api_pr(query)
-        if url.path == "/api/diff":
-            return self._api_diff(query)
         return self._json(404, {"error": "Not found"})
 
     def _api_prs(self, query):
@@ -638,24 +603,6 @@ class Handler(BaseHTTPRequestHandler):
         if error:
             return self._json(502, {"error": error})
         return self._json(200, pr)
-
-    def _api_diff(self, query):
-        number = parse_number(query.get("number", [""])[0])
-        if number is None:
-            return self._json(400, {"error": "Invalid PR number"})
-        rc, out, err = run(["gh", "pr", "diff", str(number), "--color", "never"], ROOT, 120)
-        if rc != 0:
-            message = (err or out).strip() or "gh pr diff failed"
-            if "too_large" in message or "HTTP 406" in message:
-                try:
-                    text, note, error = diff_from_files_api(number)
-                except RuntimeError as exc:
-                    text, note, error = None, None, str(exc)
-                if error:
-                    return self._json(502, {"error": message + "\n\nFallback (files API) also failed: " + error})
-                return self._json(200, {"number": number, "diff": text, "note": note})
-            return self._json(502, {"error": message})
-        return self._json(200, {"number": number, "diff": out, "note": ""})
 
 
 INDEX_HTML = r"""<!doctype html>
