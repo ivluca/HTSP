@@ -1,6 +1,5 @@
 let showLinks = false;
 let renderTimeout;
-let searchTerm = '';
 
 const icons = {
   merge: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M5 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0" /><path d="M5 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0" /><path d="M15 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0" /><path d="M7 8l0 8" /><path d="M7 8a4 4 0 0 0 4 4h4" /></svg>',
@@ -69,6 +68,9 @@ function switchTab(targetId) {
   iframesAndContainers.forEach(c => c.classList.add('hidden'));
   const target = document.getElementById(targetId);
   if (target) {
+    if (target.tagName === 'IFRAME' && !target.src && target.dataset.src) {
+      target.src = target.dataset.src;
+    }
     target.classList.remove('hidden');
   }
 
@@ -79,6 +81,9 @@ function switchTab(targetId) {
     // manager so any events that arrived while it was hidden are reflected
     // immediately, not from a potentially stale cache snapshot.
     forceRefreshRender();
+  }
+  if (targetId === 'pr-dashboard-container') {
+    if (typeof onPrDashboardActivated === 'function') onPrDashboardActivated();
   }
   if (targetId === 'read-receipt-container') {
     if (typeof loadState === 'function') loadState();
@@ -101,7 +106,6 @@ function switchTab(targetId) {
 function setupEventListeners() {
   const tabsContainer = document.querySelector('.tabs');
   const allTabs = document.querySelectorAll('.tab');
-  const searchBox = document.getElementById('search-box');
   const tabManagerContainer = document.getElementById('tab-manager-container');
   const dropdownBtn = document.getElementById('dropdown-btn');
   const dropdownContent = document.getElementById('dropdown-content');
@@ -130,11 +134,6 @@ function setupEventListeners() {
     if (dropdownContent && dropdownContent.classList.contains('show') && !e.target.closest('.dropdown')) {
       dropdownContent.classList.remove('show');
     }
-  });
-
-  searchBox.addEventListener('input', (e) => {
-    searchTerm = e.target.value;
-    requestRenderBrowserTabs();
   });
 
   allTabs.forEach(tab => tab.addEventListener('click', () => switchTab(tab.dataset.target)));
@@ -205,12 +204,6 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch (e) { /* extension context invalidated — ignore */ }
   }
   connectToServiceWorker();
-
-  // Eagerly load all AI iframes in the background so they are ready
-  // immediately when the user clicks their tab — no cold-load wait.
-  document.querySelectorAll('iframe[data-src]').forEach(frame => {
-    if (!frame.src) frame.src = frame.dataset.src;
-  });
 
   // Refresh the tab list when the user switches back to this window/panel
   // after working elsewhere.  visibilitychange fires when the browser window

@@ -4,9 +4,10 @@ let blockedCount = 0, sessionBlocked = 0, isEnabled = false, isTypingBlocked = f
 
 // ── Feature Manager ─────────────────────────────────────────────────────────
 const FEATURES = [
-  { id: 'tab-manager-container', label: 'Tab Manager' },
-  { id: 'gemini-frame',          label: 'Gemini' },
-  { id: 'json-viewer-container', label: 'JSON Viewer' },
+  { id: 'tab-manager-container',  label: 'Tab Manager' },
+  { id: 'gemini-frame',           label: 'Gemini' },
+  { id: 'pr-dashboard-container', label: 'GitHub' },
+  { id: 'json-viewer-container',  label: 'JSON Viewer' },
 ];
 
 async function loadFeatureStates() {
@@ -175,9 +176,21 @@ async function renderPanel() {
   const container = document.getElementById('read-receipt-container');
   if (!container) return;
 
-  // Load feature states for toggles
-  const featureData = await chrome.storage.local.get('htspFeatures');
-  const featureStates = featureData.htspFeatures || {};
+  // Load feature states and PR Dashboard server URL
+  const stored = await chrome.storage.local.get(['htspFeatures', 'prDashboardUrl', 'defaultTab']);
+  const featureStates = stored.htspFeatures || {};
+  const prDashboardUrl = stored.prDashboardUrl || 'http://127.0.0.1:8765';
+  const defaultTab = stored.defaultTab || 'tab-manager-container';
+
+  const DEFAULT_TAB_OPTIONS = [
+    ...FEATURES,
+    { id: 'read-receipt-container', label: 'Options' },
+  ];
+  const defaultTabOptionsHtml = DEFAULT_TAB_OPTIONS.map(t => {
+    const selected = t.id === defaultTab ? 'selected' : '';
+    const disabled = featureStates[t.id] === false ? 'disabled' : '';
+    return `<option value="${t.id}" ${selected} ${disabled}>${t.label}</option>`;
+  }).join('');
 
   const featureTogglesHtml = FEATURES.map(f => {
     const checked = featureStates[f.id] !== false ? 'checked' : '';
@@ -222,6 +235,19 @@ async function renderPanel() {
       </div>
       -->
 
+      <div class="setting-section-header">General</div>
+      <div class="setting-section-card">
+        <div class="setting-item">
+          <div class="setting-text">
+            <div class="setting-title">Default Startup Tab</div>
+            <div class="setting-desc">Choose which tab opens first when launching the extension</div>
+          </div>
+          <select id="default-tab-select" class="rrb-select" aria-label="Default Startup Tab">
+            ${defaultTabOptionsHtml}
+          </select>
+        </div>
+      </div>
+
       <div class="setting-section-header">Tab Manager</div>
       <div class="setting-section-card">
         <div class="setting-item dedupe-setting">
@@ -234,6 +260,20 @@ async function renderPanel() {
             <button id="dedupe-add-btn" class="dedupe-add-btn">Add</button>
           </div>
           <div id="dedupe-pattern-list" class="dedupe-pattern-list"></div>
+        </div>
+      </div>
+
+      <div class="setting-section-header">PR Dashboard</div>
+      <div class="setting-section-card">
+        <div class="setting-item dedupe-setting">
+          <div class="setting-text">
+            <div class="setting-title">Local Backend URL</div>
+            <div class="setting-desc">Endpoint of pr_dashboard.py (default http://127.0.0.1:8765)</div>
+          </div>
+          <div class="dedupe-input-row">
+            <input type="text" id="prd-url-input" placeholder="http://127.0.0.1:8765" value="${escapeSettingHtml(prDashboardUrl)}">
+            <button id="prd-url-save-btn" class="dedupe-add-btn">Save</button>
+          </div>
         </div>
       </div>
 
@@ -279,10 +319,54 @@ async function renderPanel() {
 
    renderDedupePatterns();
 
+  // PR Dashboard URL handler
+  const prdUrlInput = document.getElementById('prd-url-input');
+  const prdUrlSaveBtn = document.getElementById('prd-url-save-btn');
+  async function savePrdUrl() {
+    const val = (prdUrlInput.value || '').trim().replace(/\/+$/, '') || 'http://127.0.0.1:8765';
+    try {
+      const u = new URL(val);
+      if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new Error('Invalid protocol');
+    } catch (_) {
+      prdUrlSaveBtn.textContent = 'Invalid';
+      setTimeout(() => { prdUrlSaveBtn.textContent = 'Save'; }, 1500);
+      return;
+    }
+    await chrome.storage.local.set({ prDashboardUrl: val });
+    prdUrlInput.value = val;
+    prdUrlSaveBtn.textContent = 'Saved';
+    setTimeout(() => { prdUrlSaveBtn.textContent = 'Save'; }, 1500);
+  }
+  prdUrlSaveBtn.addEventListener('click', savePrdUrl);
+  prdUrlInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      savePrdUrl();
+    }
+  });
+
+  // Default startup tab handler
+  const defaultTabSelect = document.getElementById('default-tab-select');
+  defaultTabSelect.addEventListener('change', async (e) => {
+    await chrome.storage.local.set({ defaultTab: e.target.value });
+  });
+
   // Feature toggles
   container.querySelectorAll('.feature-toggle').forEach(toggle => {
-    toggle.addEventListener('change', (e) => {
-      setFeatureEnabled(e.target.dataset.feature, e.target.checked);
+    toggle.addEventListener('change', async (e) => {
+      const featureId = e.target.dataset.feature;
+      const enabled = e.target.checked;
+      await setFeatureEnabled(featureId, enabled);
+
+      const opt = defaultTabSelect.querySelector(`option[value="${featureId}"]`);
+      if (opt) opt.disabled = !enabled;
+      if (!enabled && defaultTabSelect.value === featureId) {
+        const fallback = [...defaultTabSelect.options].find(o => !o.disabled);
+        if (fallback) {
+          defaultTabSelect.value = fallback.value;
+          await chrome.storage.local.set({ defaultTab: fallback.value });
+        }
+      }
     });
   });
 
@@ -303,7 +387,7 @@ async function renderPanel() {
 
     await chrome.storage.local.remove([
       /* 'rrbEnabled', 'rrbBlockedTotal', 'typingBlocked', */ // GOOGLE CHAT — tạm thời tắt
-      'dedupePatterns', 'htspFeatures'
+      'dedupePatterns', 'htspFeatures', 'prDashboardUrl', 'prDashboardState', 'defaultTab'
     ]);
     dedupePatterns = [];
     /* isEnabled = false; isTypingBlocked = false; blockedCount = 0; sessionBlocked = 0;

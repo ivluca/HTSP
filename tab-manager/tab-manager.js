@@ -102,46 +102,10 @@ async function closeDuplicateTabs() {
   await forceRefreshRender();
 }
 
-/**
- * Copy the links of every tab that belongs to a single window.
- * Only the tabs living in that window are copied — never all open tabs.
- * @param {number} windowId
- * @param {HTMLButtonElement} [btn] optional button to flash success feedback on
- */
-async function copyWindowTabLinks(windowId, btn) {
-  const cachedState = await chrome.storage.session.get('tabCache');
-  const { windows: allWindows } = cachedState.tabCache || { windows: [] };
-  const win = allWindows.find(w => w.id === windowId);
-  if (!win || !win.tabs) return;
-
-  const links = win.tabs
-    .map(t => t.url)
-    .filter(url => url && !url.startsWith('chrome://') && !url.startsWith('chrome-extension://'));
-
-  if (links.length === 0) return;
-
-  try {
-    await navigator.clipboard.writeText(links.join('\n'));
-    if (btn) {
-      btn.innerHTML = icons.check;
-      btn.classList.add('active');
-      setTimeout(() => {
-        btn.innerHTML = icons.copy;
-        btn.classList.remove('active');
-      }, 1500);
-    }
-  } catch (err) {
-    console.error('Failed to copy tab links:', err);
-  }
-}
-
 function setupTabManagerHeader() {
   const tabManagerHeader = document.getElementById('tab-manager-header');
   tabManagerHeader.innerHTML = '';
-  
-  const title = document.createElement('h3');
-  title.textContent = 'Tab Manager';
-  
+
   const actions = document.createElement('div');
   actions.classList.add('header-actions');
 
@@ -163,7 +127,7 @@ function setupTabManagerHeader() {
   groupBtn.disabled = selectedTabs.size === 0;
 
   actions.append(mergeBtn, dedupeBtn, showLinksBtn, groupBtn);
-  tabManagerHeader.append(title, actions);
+  tabManagerHeader.append(actions);
 }
 
 /**
@@ -196,7 +160,7 @@ async function forceRefreshRender() {
 
 function requestRenderBrowserTabs() {
   clearTimeout(renderTimeout);
-  renderTimeout = setTimeout(() => renderBrowserTabs(searchTerm).catch(console.error), 50);
+  renderTimeout = setTimeout(() => renderBrowserTabs().catch(console.error), 50);
 }
 
 /**
@@ -232,7 +196,7 @@ let headerInitialised = false;
 // triggers a fresh render so we never display stale data on re-entry.
 let pendingRenderWhileHidden = false;
 
-async function renderBrowserTabs(filter = '') {
+async function renderBrowserTabs() {
   const container = document.getElementById('window-groups-container');
 
   // Bail out early before any async work when the tab manager isn't visible.
@@ -279,16 +243,7 @@ async function renderBrowserTabs(filter = '') {
   }
 
   const groupMap = new Map(allTabGroups.map(group => [group.id, group]));
-  const lowerCaseFilter = filter.toLowerCase();
-
   const allTabs = allWindows.reduce((acc, win) => acc.concat(win.tabs || []), []);
-
-  const filteredTabs = allTabs.filter(tab => {
-    const displayTitle = tab.title;
-    return filter === '' || 
-           displayTitle.toLowerCase().includes(lowerCaseFilter) || 
-           (tab.url && tab.url.toLowerCase().includes(lowerCaseFilter));
-  });
 
   // --- Build new content in a fragment to prevent flicker ---
   const fragment = document.createDocumentFragment();
@@ -296,7 +251,7 @@ async function renderBrowserTabs(filter = '') {
   const groupData = new Map();
   const windowOtherItems = new Map(); // windowId -> [tab item elements]
 
-  for (const tab of filteredTabs) {
+  for (const tab of allTabs) {
       if (tab.pinned) {
           pinnedItems.push(createTabItem(tab, tab.title));
       } else if (tab.groupId !== -1 && groupMap.has(tab.groupId)) {
@@ -312,28 +267,42 @@ async function renderBrowserTabs(filter = '') {
 
   if (pinnedItems.length > 0) {
     const pinsGroupEl = document.createElement('div');
+    pinsGroupEl.className = 'tm-section';
+
+    const pinsHeaderEl = document.createElement('div');
+    pinsHeaderEl.className = 'tm-section-header';
+
     const pinsTitleEl = document.createElement('h3');
     pinsTitleEl.classList.add('section-title');
-    pinsTitleEl.textContent = `Pins (${pinnedItems.length} tabs)`;
-    pinsGroupEl.appendChild(pinsTitleEl);
+    pinsTitleEl.textContent = `Pins (${pinnedItems.length})`;
+
+    pinsHeaderEl.appendChild(pinsTitleEl);
+    pinsGroupEl.appendChild(pinsHeaderEl);
     pinnedItems.forEach(item => pinsGroupEl.appendChild(item));
     fragment.appendChild(pinsGroupEl);
   }
 
   if (groupData.size > 0) {
     const groupedTabsEl = document.createElement('div');
+    groupedTabsEl.className = 'tm-section';
+
+    const groupedHeaderEl = document.createElement('div');
+    groupedHeaderEl.className = 'tm-section-header';
+
     const groupedTabsTitleEl = document.createElement('h3');
     groupedTabsTitleEl.classList.add('section-title');
     groupedTabsTitleEl.textContent = 'Grouped Tabs';
-    groupedTabsEl.appendChild(groupedTabsTitleEl);
+    groupedHeaderEl.appendChild(groupedTabsTitleEl);
+    groupedTabsEl.appendChild(groupedHeaderEl);
 
     for (const group of groupData.values()) {
+      const groupCard = document.createElement('div');
+      groupCard.className = `tm-group-card color-${group.color}`;
+
       const groupHeader = document.createElement('div');
-      groupHeader.className = `tab-group-header color-${group.color}`;
-      
+      groupHeader.className = 'tab-group-header';
+
       const leftContent = document.createElement('div');
-      leftContent.style.display = 'flex';
-      leftContent.style.alignItems = 'center';
 
       const chevron = document.createElement('span');
       chevron.classList.add('chevron');
@@ -342,9 +311,15 @@ async function renderBrowserTabs(filter = '') {
       leftContent.appendChild(chevron);
 
       const groupTitle = document.createElement('span');
-      groupTitle.textContent = group.title;
+      groupTitle.className = 'tm-group-title';
+      groupTitle.textContent = group.title || 'Group';
       leftContent.appendChild(groupTitle);
-      
+
+      const groupCount = document.createElement('span');
+      groupCount.className = 'tm-group-count';
+      groupCount.textContent = `(${group.tabs.length})`;
+      leftContent.appendChild(groupCount);
+
       groupHeader.appendChild(leftContent);
 
       groupHeader.addEventListener('click', async (e) => {
@@ -369,13 +344,20 @@ async function renderBrowserTabs(filter = '') {
       });
       groupHeader.appendChild(ungroupAllBtn);
 
-      groupedTabsEl.appendChild(groupHeader);
+      const groupItemsEl = document.createElement('div');
+      groupItemsEl.className = 'tm-group-items';
+      if (isCollapsed) {
+        groupItemsEl.classList.add('is-collapsed');
+      }
       group.tabs.forEach(tabItem => {
         if (isCollapsed) {
           tabItem.classList.add('is-collapsed-item');
         }
-        groupedTabsEl.appendChild(tabItem);
+        groupItemsEl.appendChild(tabItem);
       });
+
+      groupCard.append(groupHeader, groupItemsEl);
+      groupedTabsEl.appendChild(groupCard);
     }
     fragment.appendChild(groupedTabsEl);
   }
@@ -388,22 +370,26 @@ async function renderBrowserTabs(filter = '') {
     windowCounter++;
 
     const windowEl = document.createElement('div');
+    windowEl.className = 'tm-section';
 
     const headerEl = document.createElement('div');
     headerEl.classList.add('window-section-header');
 
     const titleEl = document.createElement('h3');
     titleEl.classList.add('section-title');
-    titleEl.textContent = `Window ${windowCounter} (${items.length} tabs)`;
+    titleEl.textContent = `Window ${windowCounter} (${items.length})`;
     headerEl.appendChild(titleEl);
-
-    // Copy links of every tab that lives in THIS window only (not all open tabs).
-    const copyBtn = createActionButton('copy', false, () => copyWindowTabLinks(win.id, copyBtn));
-    headerEl.appendChild(copyBtn);
 
     windowEl.appendChild(headerEl);
     items.forEach(item => windowEl.appendChild(item));
     fragment.appendChild(windowEl);
+  }
+
+  if (allTabs.length === 0) {
+    const emptyEl = document.createElement('div');
+    emptyEl.className = 'tm-empty-state';
+    emptyEl.textContent = 'No open tabs';
+    fragment.appendChild(emptyEl);
   }
 
   // --- Atomic DOM Update ---

@@ -42,6 +42,21 @@ Embeds Google Gemini directly inside the Side Panel — no tab switching needed.
 
 ---
 
+### 🔀 PR Dashboard
+
+> Local, read-only GitHub Pull Request viewer powered by `gh` CLI (`pr-dashboard/pr_dashboard.py`).
+
+- Browse, filter (`open` / `merged` / `closed` / `all`), and search pull requests by number, title, or branch
+- Read PR descriptions, reviews, collapsed bot reviews, review threads, timeline events, CI checks, and merge conflict warnings
+- Inspect file diffs with inline review threads and unresolved-thread navigation
+- Supports HTSP Light/Dark theme and opens GitHub links directly in browser tabs
+- Install/manage the local backend service:
+  ```bash
+  bash pr-dashboard/pr-dashboard-service.sh install
+  ```
+
+---
+
 ### 🔍 JSON Viewer
 
 > A clean, interactive JSON formatter for developers.
@@ -67,7 +82,8 @@ Adds a **Save image as** sub-menu to the browser context menu on any image.
 
 | Setting | Description |
 |---|---|
-| **Feature Visibility** | Toggle Tab Manager, Gemini, and JSON Viewer on/off individually |
+| **Feature Visibility** | Toggle Tab Manager, Gemini, PR Dashboard, and JSON Viewer on/off individually |
+| **PR Dashboard URL** | Configure the local backend URL (default `http://127.0.0.1:8765`) |
 | **Dedupe Patterns** | Define URL keywords for smart duplicate detection |
 | **Reset Settings** | One-click restore to defaults (with confirmation) |
 

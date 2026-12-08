@@ -25,3 +25,5 @@ build/
 
 # Misc
 .env
+__pycache__/
+*.pyc

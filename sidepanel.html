@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="style.css">
     <link rel="stylesheet" href="tab-manager/tab-manager.css">
     <link rel="stylesheet" href="read-receipt-blocker/read-receipt-blocker.css">
+    <link rel="stylesheet" href="pr-dashboard/pr-dashboard.css">
     <link rel="stylesheet" href="json-viewer/json-viewer.css">
   </head>
   <body>
@@ -14,6 +15,7 @@
       <div class="tabs" role="tablist">
         <div class="tab active" role="tab" tabindex="0" aria-selected="true" data-target="tab-manager-container">Tab Manager</div>
         <div class="tab" role="tab" tabindex="0" aria-selected="false" data-target="gemini-frame">Gemini</div>
+        <div class="tab" role="tab" tabindex="0" aria-selected="false" data-target="pr-dashboard-container">GitHub</div>
         <div class="tab" role="tab" tabindex="0" aria-selected="false" data-target="json-viewer-container">JSON</div>
         <div class="tab" role="tab" tabindex="0" aria-selected="false" data-target="read-receipt-container">Options</div>
       </div>
@@ -32,13 +34,12 @@
     <div class="iframe-container">
       <div id="tab-manager-container" class="ai-frame">
         <div id="tab-manager-header"></div>
-        <label for="search-box" class="sr-only">Search tabs</label>
-        <input type="text" id="search-box" placeholder="Search tabs...">
         <div id="window-groups-container">
           <!-- Window groups will be rendered here by JS -->
         </div>
       </div>
       <iframe id="gemini-frame" class="ai-frame hidden" data-src="https://gemini.google.com/app" allow="clipboard-write; microphone"></iframe>
+      <div id="pr-dashboard-container" class="ai-frame hidden"></div>
       <div id="json-viewer-container" class="ai-frame hidden">
         <div id="jv-header">
           <div id="jv-search-wrap">
@@ -65,6 +66,7 @@
     </div>
     <script src="sidepanel.js"></script>
     <script src="tab-manager/tab-manager.js"></script>
+    <script src="pr-dashboard/pr-dashboard.js"></script>
     <script src="json-viewer/json-viewer.js"></script>
     <script src="read-receipt-blocker/read-receipt-blocker.js"></script>
     <script src="init.js"></script>
