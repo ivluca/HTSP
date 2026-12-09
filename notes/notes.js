@@ -14,6 +14,27 @@
   let isWritingStorage = false;
   let deleteConfirmTimer = null;
   let searchQuery = '';
+  let currentMatchIndex = 0;
+  let currentMatchCount = 0;
+
+  function escapeHtml(str) {
+    return str
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
+
+  function findMatchRanges(text, query) {
+    if (!query || !text) return [];
+    const lower = text.toLowerCase();
+    const ranges = [];
+    let idx = 0;
+    while ((idx = lower.indexOf(query, idx)) !== -1) {
+      ranges.push([idx, idx + query.length]);
+      idx += query.length;
+    }
+    return ranges;
+  }
 
   function makeNote(index) {
     return {
@@ -81,7 +102,84 @@
     statsEl.textContent = `${chars} chars · ${lines} lines`;
   }
 
-  function render() {
+  function renderHighlights({ scroll = false } = {}) {
+    if (!root) return;
+    const searchWrap = root.querySelector('.notes-search-wrap');
+    const countEl = root.querySelector('#notes-search-count');
+    const prevBtn = root.querySelector('#notes-search-prev');
+    const nextBtn = root.querySelector('#notes-search-next');
+    const highlightsEl = root.querySelector('#notes-highlights');
+    const bodyInput = root.querySelector('#notes-body');
+    if (!highlightsEl || !bodyInput) return;
+
+    const text = bodyInput.value || '';
+    const ranges = searchQuery ? findMatchRanges(text, searchQuery) : [];
+    currentMatchCount = ranges.length;
+
+    if (!searchQuery) {
+      currentMatchIndex = 0;
+      highlightsEl.textContent = '';
+      if (searchWrap) searchWrap.classList.remove('has-query');
+      if (countEl) countEl.textContent = '';
+      if (prevBtn) prevBtn.disabled = true;
+      if (nextBtn) nextBtn.disabled = true;
+      return;
+    }
+
+    if (searchWrap) searchWrap.classList.add('has-query');
+    if (ranges.length === 0) {
+      currentMatchIndex = 0;
+      highlightsEl.textContent = '';
+      if (countEl) countEl.textContent = '0';
+      if (prevBtn) prevBtn.disabled = true;
+      if (nextBtn) nextBtn.disabled = true;
+      return;
+    }
+
+    if (currentMatchIndex >= ranges.length) currentMatchIndex = 0;
+    if (currentMatchIndex < 0) currentMatchIndex = ranges.length - 1;
+
+    let html = '';
+    let cursor = 0;
+    for (let i = 0; i < ranges.length; i++) {
+      const [start, end] = ranges[i];
+      if (start > cursor) {
+        html += escapeHtml(text.slice(cursor, start));
+      }
+      const cls = i === currentMatchIndex ? 'notes-match is-current' : 'notes-match';
+      html += `<mark class="${cls}">${escapeHtml(text.slice(start, end))}</mark>`;
+      cursor = end;
+    }
+    if (cursor < text.length) {
+      html += escapeHtml(text.slice(cursor));
+    }
+    if (text.endsWith('\n')) {
+      html += ' ';
+    }
+
+    highlightsEl.innerHTML = html;
+    if (countEl) countEl.textContent = `${currentMatchIndex + 1}/${ranges.length}`;
+    if (prevBtn) prevBtn.disabled = ranges.length <= 1;
+    if (nextBtn) nextBtn.disabled = ranges.length <= 1;
+
+    if (scroll) {
+      const currentMark = highlightsEl.querySelector('.notes-match.is-current');
+      if (currentMark) {
+        const targetTop = Math.max(0, currentMark.offsetTop - Math.floor(bodyInput.clientHeight / 3));
+        bodyInput.scrollTop = targetTop;
+      }
+    }
+    highlightsEl.scrollTop = bodyInput.scrollTop;
+    highlightsEl.scrollLeft = bodyInput.scrollLeft;
+  }
+
+  function stepMatch(delta) {
+    if (currentMatchCount === 0) return;
+    currentMatchIndex = (currentMatchIndex + delta + currentMatchCount) % currentMatchCount;
+    renderHighlights({ scroll: true });
+  }
+
+  function render({ scrollToMatch = false } = {}) {
     if (!root) return;
     const select = root.querySelector('#notes-select');
     const bodyInput = root.querySelector('#notes-body');
@@ -118,8 +216,11 @@
 
     const active = getActiveNote();
     if (active) {
-      bodyInput.value = active.content || '';
+      if (bodyInput.value !== (active.content || '')) {
+        bodyInput.value = active.content || '';
+      }
       updateStats(active.content || '');
+      renderHighlights({ scroll: scrollToMatch });
       if (statusEl && !dirty) {
         statusEl.textContent = active.updatedAt ? `Saved ${formatTime(active.updatedAt)}` : 'Saved';
       }
@@ -148,8 +249,16 @@
           </div>
         </div>
       </div>
-      <input type="search" id="notes-search" class="notes-search" placeholder="Search notes…" autocomplete="off">
-      <textarea id="notes-body" class="notes-body" placeholder="Write notes here…"></textarea>
+      <div class="notes-search-wrap">
+        <input type="search" id="notes-search" class="notes-search" placeholder="Search notes…" autocomplete="off">
+        <span id="notes-search-count" class="notes-search-count"></span>
+        <button type="button" id="notes-search-prev" class="notes-search-nav" title="Previous match (Shift+Enter)" aria-label="Previous match" disabled>‹</button>
+        <button type="button" id="notes-search-next" class="notes-search-nav" title="Next match (Enter)" aria-label="Next match" disabled>›</button>
+      </div>
+      <div class="notes-editor-wrap">
+        <div id="notes-highlights" class="notes-highlights" aria-hidden="true"></div>
+        <textarea id="notes-body" class="notes-body" placeholder="Write notes here…"></textarea>
+      </div>
       <div class="notes-footer">
         <span id="notes-stats">0 chars · 0 lines</span>
         <span id="notes-status" class="notes-status">Saved</span>
@@ -165,6 +274,9 @@
     const exportBtn = root.querySelector('#notes-export');
     const deleteBtn = root.querySelector('#notes-delete');
     const searchInput = root.querySelector('#notes-search');
+    const prevMatchBtn = root.querySelector('#notes-search-prev');
+    const nextMatchBtn = root.querySelector('#notes-search-next');
+    const highlightsEl = root.querySelector('#notes-highlights');
     const bodyInput = root.querySelector('#notes-body');
 
     const closeMenu = () => {
@@ -192,14 +304,30 @@
 
     searchInput.addEventListener('input', () => {
       searchQuery = searchInput.value.trim().toLowerCase();
-      render();
+      currentMatchIndex = 0;
+      render({ scrollToMatch: true });
     });
 
     searchInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && searchInput.value) {
+      if (e.key === 'Enter' && searchQuery) {
+        e.preventDefault();
+        stepMatch(e.shiftKey ? -1 : 1);
+      } else if (e.key === 'Escape' && searchInput.value) {
         searchInput.value = '';
         searchQuery = '';
+        currentMatchIndex = 0;
         render();
+      }
+    });
+
+    prevMatchBtn.addEventListener('click', () => stepMatch(-1));
+    nextMatchBtn.addEventListener('click', () => stepMatch(1));
+
+    root.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        searchInput.focus();
+        searchInput.select();
       }
     });
 
@@ -224,9 +352,10 @@
     select.addEventListener('change', async () => {
       if (dirty) await persistNow();
       state.activeId = select.value;
+      currentMatchIndex = 0;
       dirty = true;
       await persistNow();
-      render();
+      render({ scrollToMatch: Boolean(searchQuery) });
     });
 
     newBtn.addEventListener('click', async () => {
@@ -342,12 +471,18 @@
       render();
     });
 
+    bodyInput.addEventListener('scroll', () => {
+      highlightsEl.scrollTop = bodyInput.scrollTop;
+      highlightsEl.scrollLeft = bodyInput.scrollLeft;
+    });
+
     bodyInput.addEventListener('input', () => {
       const active = getActiveNote();
       if (!active) return;
       active.content = bodyInput.value;
       active.updatedAt = Date.now();
       updateStats(active.content);
+      if (searchQuery) renderHighlights({ scroll: false });
       scheduleSave();
     });
 

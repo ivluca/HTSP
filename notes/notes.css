@@ -139,22 +139,79 @@
   filter: brightness(0.92);
 }
 
-.notes-search {
+.notes-search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   height: 26px;
-  padding: 0 9px;
+  padding: 0 4px 0 9px;
   border: 1px solid var(--md-outline-variant);
   border-radius: 6px;
   background: var(--md-surface-container);
+  flex-shrink: 0;
+  transition: border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+}
+
+.notes-search-wrap:focus-within {
+  border-color: var(--md-primary);
+  background: var(--md-surface);
+}
+
+.notes-search {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
   color: var(--md-on-surface);
   font-family: inherit;
   font-size: var(--fs-xs);
   outline: none;
-  flex-shrink: 0;
 }
 
-.notes-search:focus {
-  border-color: var(--md-primary);
-  background: var(--md-surface);
+.notes-search-count,
+.notes-search-nav {
+  display: none;
+}
+
+.notes-search-wrap.has-query .notes-search-count,
+.notes-search-wrap.has-query .notes-search-nav {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.notes-search-count {
+  font-size: 11px;
+  color: var(--md-on-surface-variant);
+  padding: 0 4px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.notes-search-nav {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--md-on-surface-variant);
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.notes-search-nav:hover:not(:disabled) {
+  background: var(--state-hover);
+  color: var(--md-on-surface);
+}
+
+.notes-search-nav:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
 }
 
 .notes-dialog-overlay {
@@ -222,28 +279,91 @@
   filter: brightness(1.08);
 }
 
-.notes-body {
+.notes-editor-wrap {
+  position: relative;
   flex: 1 1 auto;
   min-height: 0;
   width: 100%;
-  box-sizing: border-box;
-  padding: 10px;
+  display: flex;
   border: 1px solid var(--md-outline-variant);
   border-radius: 8px;
   background: var(--md-surface-container);
-  color: var(--md-on-surface);
+  overflow: hidden;
+  transition: border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+}
+
+.notes-editor-wrap:focus-within {
+  border-color: var(--md-primary);
+  background: var(--md-surface);
+}
+
+.notes-highlights,
+.notes-body {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 10px;
+  border: none;
   font-family: inherit;
   font-size: var(--fs-sm);
   line-height: 1.5;
-  resize: none;
-  outline: none;
+  letter-spacing: normal;
+  word-spacing: normal;
+  tab-size: 4;
+  -moz-tab-size: 4;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
   scrollbar-width: thin;
-  scrollbar-color: var(--md-outline-variant) transparent;
 }
 
-.notes-body:focus {
-  border-color: var(--md-primary);
-  background: var(--md-surface);
+.notes-highlights {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: transparent;
+  color: transparent;
+  scrollbar-color: transparent transparent;
+}
+
+.notes-highlights::-webkit-scrollbar-thumb {
+  background: transparent;
+}
+
+.notes-match {
+  background-color: rgba(255, 235, 59, 0.65);
+  color: transparent;
+  border-radius: 2px;
+}
+
+.notes-match.is-current {
+  background-color: rgba(255, 193, 7, 0.85);
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.55);
+}
+
+[data-theme="dark"] .notes-match {
+  background-color: rgba(250, 204, 21, 0.55);
+}
+
+[data-theme="dark"] .notes-match.is-current {
+  background-color: rgba(245, 158, 11, 0.82);
+  box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.65);
+}
+
+.notes-body {
+  position: relative;
+  z-index: 1;
+  background: transparent;
+  color: var(--md-on-surface);
+  caret-color: var(--md-on-surface);
+  resize: none;
+  outline: none;
+  scrollbar-color: var(--md-outline-variant) transparent;
 }
 
 .notes-footer {
