@@ -30,8 +30,6 @@ const tooltips = {
 };
 
 let activeTargetId = null;
-let geminiSleepTimer = null;
-let geminiAutoSleepMinutes = 10;
 let tabAutoSleepTimer = null;
 let tabAutoSleepMinutes = 0;
 
@@ -72,42 +70,6 @@ function createActionButton(iconName, isActive, onClick) {
   return btn;
 }
 
-function isGeminiLoaded() {
-  const frame = document.getElementById('gemini-frame');
-  return Boolean(frame && frame.src && frame.src !== 'about:blank');
-}
-
-function updateGeminiTabIndicator() {
-  const geminiTab = document.querySelector('.tab[data-target="gemini-frame"]');
-  if (geminiTab) {
-    geminiTab.classList.toggle('is-loaded', isGeminiLoaded());
-  }
-  const sleepMenuItem = document.getElementById('dropdown-sleep-gemini');
-  if (sleepMenuItem) {
-    sleepMenuItem.style.display = isGeminiLoaded() ? 'block' : 'none';
-  }
-}
-
-function sleepGeminiFrame() {
-  clearTimeout(geminiSleepTimer);
-  geminiSleepTimer = null;
-  const frame = document.getElementById('gemini-frame');
-  if (!frame || !isGeminiLoaded()) return;
-  frame.src = 'about:blank';
-  updateGeminiTabIndicator();
-  if (activeTargetId === 'gemini-frame') {
-    switchTab('tab-manager-container');
-  }
-}
-
-function scheduleGeminiSleep() {
-  clearTimeout(geminiSleepTimer);
-  geminiSleepTimer = null;
-  if (geminiAutoSleepMinutes > 0 && activeTargetId !== 'gemini-frame' && isGeminiLoaded()) {
-    geminiSleepTimer = setTimeout(sleepGeminiFrame, geminiAutoSleepMinutes * 60 * 1000);
-  }
-}
-
 function switchTab(targetId) {
   const allTabs = document.querySelectorAll('.tab');
   const iframesAndContainers = document.querySelectorAll('.ai-frame');
@@ -127,14 +89,6 @@ function switchTab(targetId) {
     }
     target.classList.remove('hidden');
   }
-
-  if (targetId === 'gemini-frame') {
-    clearTimeout(geminiSleepTimer);
-    geminiSleepTimer = null;
-  } else {
-    scheduleGeminiSleep();
-  }
-  updateGeminiTabIndicator();
 
   if (dropdownContent) dropdownContent.classList.remove('show');
   const dropdownBtn = document.getElementById('dropdown-btn');
@@ -190,18 +144,6 @@ function setupEventListeners() {
       item.addEventListener('click', () => switchTab(item.dataset.target));
       dropdownContent.appendChild(item);
     });
-
-    const sleepItem = document.createElement('a');
-    sleepItem.id = 'dropdown-sleep-gemini';
-    sleepItem.textContent = 'Sleep Gemini (Free RAM)';
-    sleepItem.classList.add('dropdown-item', 'dropdown-item-action');
-    sleepItem.style.display = 'none';
-    sleepItem.addEventListener('click', () => {
-      sleepGeminiFrame();
-      dropdownContent.classList.remove('show');
-      if (dropdownBtn) dropdownBtn.setAttribute('aria-expanded', 'false');
-    });
-    dropdownContent.appendChild(sleepItem);
   }
 
   if (dropdownBtn && dropdownContent) {
@@ -300,13 +242,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   checkColorScheme();
   const {
     themeMode: savedThemeMode,
-    geminiAutoSleepMinutes: savedSleepMin,
     tabAutoSleepMinutes: savedTabSleepMin
-  } = await chrome.storage.local.get(['themeMode', 'geminiAutoSleepMinutes', 'tabAutoSleepMinutes']);
+  } = await chrome.storage.local.get(['themeMode', 'tabAutoSleepMinutes']);
   applyThemeMode(savedThemeMode || 'system');
-  if (typeof savedSleepMin === 'number') {
-    geminiAutoSleepMinutes = savedSleepMin;
-  }
   if (typeof savedTabSleepMin === 'number') {
     tabAutoSleepMinutes = savedTabSleepMin;
   }
@@ -355,12 +293,6 @@ chrome.runtime.onMessage.addListener((request) => {
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && changes.themeMode) {
     applyThemeMode(changes.themeMode.newValue || 'system');
-  }
-  if (area === 'local' && changes.geminiAutoSleepMinutes) {
-    geminiAutoSleepMinutes = typeof changes.geminiAutoSleepMinutes.newValue === 'number'
-      ? changes.geminiAutoSleepMinutes.newValue
-      : 10;
-    scheduleGeminiSleep();
   }
   if (area === 'local' && changes.tabAutoSleepMinutes) {
     tabAutoSleepMinutes = typeof changes.tabAutoSleepMinutes.newValue === 'number'

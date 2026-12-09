@@ -38,7 +38,7 @@ with a powerful Tab Manager, AI workspace, JSON viewer, and more.
 
 ### Gemini
 
-Embeds Google Gemini directly inside the Side Panel - no tab switching needed. Includes a **Sleep Gemini (Free RAM)** menu action and configurable **Gemini Auto-Sleep** timer to unload the iframe when idle.
+Embeds Google Gemini directly inside the Side Panel - no tab switching needed (lazy-loaded on first open).
 
 ---
 
@@ -94,7 +94,6 @@ Adds a **Save image as** sub-menu to the browser context menu on any image.
 |---|---|
 | **Theme** | Switch between `System`, `Light`, and `Dark` appearance |
 | **Default Startup Tab** | Choose which tab opens first when launching the extension |
-| **Gemini Auto-Sleep** | Unload the Gemini iframe after inactivity (`Off`, `5`, `10`, `30 min`) |
 | **Tab Auto-Sleep** | Automatically discard inactive tabs while the Side Panel is open (`Off`, `5`, `15`, `30`, `60 min`) |
 | **Feature Visibility** | Toggle Tab Manager, Gemini, GitHub, JSON Viewer, and Notes on/off individually |
 | **PR Dashboard URL** | Configure the local backend URL (default `http://127.0.0.1:8765`) |

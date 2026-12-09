@@ -160,15 +160,12 @@ async function renderPanel() {
 
   // Load feature states and PR Dashboard server URL
   const stored = await chrome.storage.local.get([
-    'htspFeatures', 'prDashboardUrl', 'defaultTab', 'themeMode', 'geminiAutoSleepMinutes', 'tabAutoSleepMinutes'
+    'htspFeatures', 'prDashboardUrl', 'defaultTab', 'themeMode', 'tabAutoSleepMinutes'
   ]);
   const featureStates = stored.htspFeatures || {};
   const prDashboardUrl = stored.prDashboardUrl || 'http://127.0.0.1:8765';
   const defaultTab = stored.defaultTab || 'tab-manager-container';
   const themeMode = stored.themeMode || 'system';
-  const geminiAutoSleepMinutes = typeof stored.geminiAutoSleepMinutes === 'number'
-    ? stored.geminiAutoSleepMinutes
-    : 10;
   const tabAutoSleepMinutes = typeof stored.tabAutoSleepMinutes === 'number'
     ? stored.tabAutoSleepMinutes
     : 0;
@@ -232,20 +229,6 @@ async function renderPanel() {
             <div class="rrb-select-wrap">
               <select id="default-tab-select" class="rrb-select">
                 ${defaultTabOptionsHtml}
-              </select>
-              <svg xmlns="http://www.w3.org/2000/svg" class="rrb-select-chevron" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 9L12 15L5 9"/></svg>
-            </div>
-          </div>
-          <div class="setting-item">
-            <label class="setting-text" for="gemini-sleep-select">
-              <span class="setting-title">Gemini Auto-Sleep</span>
-            </label>
-            <div class="rrb-select-wrap">
-              <select id="gemini-sleep-select" class="rrb-select">
-                <option value="0" ${geminiAutoSleepMinutes === 0 ? 'selected' : ''}>Off</option>
-                <option value="5" ${geminiAutoSleepMinutes === 5 ? 'selected' : ''}>5 min</option>
-                <option value="10" ${geminiAutoSleepMinutes === 10 ? 'selected' : ''}>10 min</option>
-                <option value="30" ${geminiAutoSleepMinutes === 30 ? 'selected' : ''}>30 min</option>
               </select>
               <svg xmlns="http://www.w3.org/2000/svg" class="rrb-select-chevron" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 9L12 15L5 9"/></svg>
             </div>
@@ -401,13 +384,6 @@ async function renderPanel() {
     showOptionsToast();
   });
 
-  // Gemini auto-sleep handler
-  const geminiSleepSelect = document.getElementById('gemini-sleep-select');
-  geminiSleepSelect.addEventListener('change', async (e) => {
-    await chrome.storage.local.set({ geminiAutoSleepMinutes: parseInt(e.target.value, 10) || 0 });
-    showOptionsToast();
-  });
-
   // Tab auto-sleep handler
   const tabSleepSelect = document.getElementById('tab-sleep-select');
   tabSleepSelect.addEventListener('change', async (e) => {
@@ -452,7 +428,7 @@ async function renderPanel() {
 
     await chrome.storage.local.remove([
       'dedupePatterns', 'htspFeatures', 'prDashboardUrl', 'prDashboardState',
-      'defaultTab', 'themeMode', 'collapsedGroups', 'geminiAutoSleepMinutes', 'tabAutoSleepMinutes'
+      'defaultTab', 'themeMode', 'collapsedGroups', 'tabAutoSleepMinutes'
     ]);
     if (chrome.storage.session) {
       await chrome.storage.session.remove('prDashboardSession');
