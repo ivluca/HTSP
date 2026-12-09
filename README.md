@@ -26,9 +26,9 @@ with a powerful Tab Manager, AI workspace, JSON viewer, and more.
 | **Overview** | All tabs across every window, grouped into Pinned, Tab Groups, and per-Window sections with live tab/RAM stats |
 | **Quick Search** | Filter by title or URL (`/` or `Ctrl/Cmd+K` to focus, `Enter` to switch to the top match) |
 | **Multi-Select** | Click · `Ctrl+Click` multi-select · `Shift+Click` range select |
-| **Actions** | Close, Pin/Unpin, Reload, Sleep, Mute/Unmute, Group/Ungroup, Copy URL(s), Copy as Markdown - via buttons or right-click menu |
-| **Tab Groups** | Create groups with 9 colors, collapse/expand, sleep group, auto-group by domain, ungroup in bulk |
-| **Memory Saver** | One-click **Sleep Inactive Tabs** (`chrome.tabs.discard`), `Zzz` sleeping indicator, and optional **Tab Auto-Sleep** |
+| **Actions** | Close (via right-click menu), Pin/Unpin, Reload, Sleep, Mute/Unmute, Group/Ungroup, Copy URL(s), Copy as Markdown |
+| **Tab Groups** | Create groups with 9 colors, collapse/expand, sleep group, ungroup in bulk |
+| **Memory Saver** | One-click **Sleep Inactive Tabs** (`chrome.tabs.discard`), sleeping icon indicator, and optional **Tab Auto-Sleep** |
 | **Merge Windows** | Pull all unpinned tabs (with groups) from other normal windows into the current one |
 | **Close Duplicates** | Closes duplicate tabs (preserving pinned tabs), keeping the most recently accessed |
 | **Show/Hide URLs** | Toggle displaying full tab URLs inline |

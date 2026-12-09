@@ -201,45 +201,6 @@ async function sleepInactiveTabs() {
   await forceRefreshRender();
 }
 
-async function autoGroupByDomain() {
-  try {
-    const allTabs = await chrome.tabs.query({ windowType: 'normal' });
-    const byWindowDomain = new Map();
-    for (const tab of allTabs) {
-      if (tab.pinned || tab.groupId !== -1) continue;
-      const host = getTabHostname(tab.url);
-      if (!host) continue;
-      const key = `${tab.windowId}::${host}`;
-      if (!byWindowDomain.has(key)) byWindowDomain.set(key, { windowId: tab.windowId, host, tabIds: [] });
-      byWindowDomain.get(key).tabIds.push(tab.id);
-    }
-
-    let groupCount = 0;
-    let tabCount = 0;
-    const palette = ['blue', 'cyan', 'green', 'yellow', 'orange', 'pink', 'purple', 'grey'];
-    for (const entry of byWindowDomain.values()) {
-      if (entry.tabIds.length < 2) continue;
-      const newGroupId = await chrome.tabs.group({
-        tabIds: entry.tabIds,
-        createProperties: { windowId: entry.windowId }
-      });
-      const color = palette[groupCount % palette.length];
-      await chrome.tabGroups.update(newGroupId, { title: entry.host, color });
-      groupCount++;
-      tabCount += entry.tabIds.length;
-    }
-
-    if (groupCount === 0) {
-      showTmToast('No ungrouped domain pairs found');
-    } else {
-      showTmToast(`Grouped ${tabCount} tabs into ${groupCount} group${groupCount === 1 ? '' : 's'}`);
-    }
-  } catch (err) {
-    console.error('Auto-group by domain failed:', err);
-  }
-  await forceRefreshRender();
-}
-
 async function copyTabsToClipboard(tabs, asMarkdown) {
   if (!tabs || tabs.length === 0) return;
   const text = tabs
@@ -279,7 +240,6 @@ function setupTabManagerHeader() {
   });
   const dedupeBtn = createActionButton('dedupe', false, closeDuplicateTabs);
   const sleepBtn = createActionButton('sleep', false, sleepInactiveTabs);
-  const domainBtn = createActionButton('domain', false, autoGroupByDomain);
 
   const showLinksBtn = createActionButton('link', showLinks, async () => {
     showLinks = !showLinks;
@@ -294,7 +254,7 @@ function setupTabManagerHeader() {
     }
   });
 
-  actions.append(mergeBtn, dedupeBtn, sleepBtn, domainBtn, showLinksBtn, groupBtn);
+  actions.append(mergeBtn, dedupeBtn, sleepBtn, showLinksBtn, groupBtn);
 
   const statsEl = document.createElement('span');
   statsEl.id = 'tm-stats';
@@ -370,21 +330,6 @@ function setupTabManagerDelegation() {
         await chrome.tabs.update(tabId, { muted: !currentlyMuted });
         forceRefreshRender();
       } catch (_) { /* tab closed */ }
-      return;
-    }
-
-    const closeBtn = e.target.closest('.browser-tab-actions .action-btn.close');
-    if (closeBtn) {
-      e.stopPropagation();
-      const tabItem = closeBtn.closest('.browser-tab-item');
-      if (!tabItem) return;
-      const tabId = parseInt(tabItem.dataset.tabId, 10);
-      try {
-        await chrome.tabs.remove(tabId);
-      } catch (_) { /* already closed */ }
-      selectedTabs.delete(tabId);
-      await removeTabsFromCache(tabId);
-      requestRenderBrowserTabs();
       return;
     }
 
@@ -791,7 +736,7 @@ function createTabItem(tab, displayTitle) {
     const sleepBadge = document.createElement('span');
     sleepBadge.className = 'tm-sleep-badge';
     sleepBadge.title = 'Tab sleeping (RAM freed)';
-    sleepBadge.textContent = 'Zzz';
+    sleepBadge.innerHTML = icons.sleep;
     actions.appendChild(sleepBadge);
   }
 
@@ -805,13 +750,6 @@ function createTabItem(tab, displayTitle) {
     audioBtn.innerHTML = muted ? icons.volumeOff : icons.volumeOn;
     actions.appendChild(audioBtn);
   }
-
-  const closeBtn = document.createElement('button');
-  closeBtn.type = 'button';
-  closeBtn.className = 'action-btn close';
-  closeBtn.title = tooltips.close;
-  closeBtn.innerHTML = icons.close;
-  actions.appendChild(closeBtn);
 
   mainPart.append(clickablePart, actions);
 

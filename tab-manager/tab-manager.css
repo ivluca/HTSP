@@ -360,16 +360,24 @@ body {
 }
 
 .tm-sleep-badge {
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.3px;
-  padding: 1px 4px;
-  border-radius: 4px;
-  background: var(--md-surface-container-high);
-  color: var(--md-on-surface-variant);
-  border: 1px solid var(--md-outline-variant);
-  line-height: 1.2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  color: var(--tm-ink-muted);
   user-select: none;
+  flex-shrink: 0;
+}
+
+.tm-sleep-badge svg {
+  width: 13px;
+  height: 13px;
+  stroke: currentColor;
+}
+
+.browser-tab-item.is-selected .tm-sleep-badge {
+  color: var(--md-on-primary-container);
 }
 
 .tm-audio-btn svg {
@@ -422,9 +430,10 @@ body {
   content: '';
   position: absolute;
   left: 0;
-  top: 0;
-  bottom: 0;
-  width: 3px;
+  top: 5px;
+  bottom: 5px;
+  width: 2px;
+  border-radius: 0 2px 2px 0;
   background-color: var(--md-primary);
 }
 
@@ -539,19 +548,6 @@ body {
 }
 
 .action-btn.active.link svg { stroke: var(--md-primary); }
-
-.action-btn.close:hover {
-  background-color: var(--md-error-container);
-  border-color: var(--md-error);
-}
-
-.action-btn.close:hover svg {
-  stroke: var(--md-error);
-}
-
-.action-btn.close:disabled svg {
-  stroke: var(--tm-ink-muted);
-}
 
 .tab-url {
   font-size: 10px;
