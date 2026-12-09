@@ -273,57 +273,6 @@ body {
   to   { opacity: 1; transform: scale(1); }
 }
 
-/* ── Shared icon button (tab manager header) ────────────────────────── */
-#tab-manager-header .header-actions .action-btn {
-  background: transparent;
-  border: none;
-  cursor: pointer;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--r-full);
-  transition: background-color var(--dur-fast) var(--ease);
-}
-#tab-manager-header .header-actions .action-btn svg { stroke: var(--md-on-surface); }
-#tab-manager-header .header-actions .action-btn:hover { background-color: var(--state-hover); }
-#tab-manager-header .header-actions .action-btn.active { background-color: var(--md-primary-container); }
-#tab-manager-header .header-actions .action-btn.active svg { stroke: var(--md-on-primary-container); }
-
-/* ── Context menu ───────────────────────────────────────────────────── */
-.context-menu {
-  position: fixed;
-  background-color: var(--context-menu-bg);
-  color: var(--context-menu-text);
-  box-shadow: var(--elev-3);
-  border: 1px solid var(--md-outline-variant);
-  border-radius: var(--r-md);
-  padding: var(--sp-1) 0;
-  z-index: 1000;
-  min-width: 176px;
-  font-size: var(--fs-sm);
-  animation: menu-in var(--dur-fast) var(--ease);
-  transform-origin: top left;
-}
-.context-menu-item {
-  display: flex;
-  align-items: center;
-  padding: 0 var(--sp-4);
-  min-height: 40px;
-  cursor: pointer;
-  transition: background-color var(--dur-fast) var(--ease);
-}
-.context-menu-item:hover { background-color: var(--state-hover); }
-.context-menu-icon { margin-right: var(--sp-3); display: flex; }
-.context-menu-icon svg { width: 18px; height: 18px; stroke: var(--md-on-surface); }
-.context-menu-item.danger { color: var(--md-error); }
-.context-menu-item.danger .context-menu-icon svg { stroke: var(--md-error); }
-.context-menu-item.danger:hover { background-color: var(--md-error-container); }
-.context-menu-item.disabled { color: var(--md-on-surface-variant); opacity: .5; cursor: default; }
-.context-menu-item.disabled:hover { background-color: transparent; }
-
 .loader {
   text-align: center;
   padding: var(--sp-5);

@@ -4,7 +4,6 @@ html, body {
   padding: 0;
 }
 body {
-  user-select: none;
   display: flex;
   flex-direction: column;
 }
@@ -13,6 +12,7 @@ body {
 #tab-manager-container,
 .dialog-overlay,
 .context-menu {
+  user-select: none;
   --tm-r-sm: 2px;
   --tm-r-md: 2px;
   --tm-r-lg: 2px;
@@ -469,6 +469,8 @@ body {
 
 /* ── Context menu ───────────────────────────────────────────────────── */
 .context-menu {
+  position: fixed;
+  z-index: 1000;
   background-color: var(--md-surface-container);
   color: var(--tm-ink);
   border: 1px solid var(--md-outline);

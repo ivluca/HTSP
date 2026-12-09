@@ -33,10 +33,34 @@ from urllib.parse import parse_qs, urlparse
 
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("PR_DASHBOARD_PORT", "8765"))
-# The list only ever shows this author's pull requests (override with PR_DASHBOARD_AUTHOR).
-AUTHOR = os.environ.get("PR_DASHBOARD_AUTHOR", "vti-levanthanh-exv")
-if not re.fullmatch(r"[A-Za-z0-9_.\-\[\]]{1,100}", AUTHOR):
-    sys.exit("Invalid PR_DASHBOARD_AUTHOR")
+
+
+def _resolve_author():
+    raw = os.environ.get("PR_DASHBOARD_AUTHOR")
+    if raw is not None:
+        raw = raw.strip()
+        if raw in ("", "*"):
+            return ""
+        if not re.fullmatch(r"[A-Za-z0-9_.\-\[\]]{1,100}", raw):
+            sys.exit("Invalid PR_DASHBOARD_AUTHOR")
+        return raw
+    try:
+        proc = subprocess.run(
+            ["gh", "api", "user", "-q", ".login"],
+            capture_output=True,
+            stdin=subprocess.DEVNULL,
+            timeout=10,
+        )
+        login = proc.stdout.decode("utf-8", errors="replace").strip() if proc.returncode == 0 else ""
+        if login and re.fullmatch(r"[A-Za-z0-9_.\-\[\]]{1,100}", login):
+            return login
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        pass
+    return ""
+
+
+# Filtered author login (defaults to the active `gh` user; set PR_DASHBOARD_AUTHOR=* for all).
+AUTHOR = _resolve_author()
 LIST_FIELDS_LITE = (
     "number,title,state,isDraft,author,headRefName,baseRefName,reviewDecision,"
     "additions,deletions,changedFiles,url,labels,updatedAt,assignees,reviewRequests"
@@ -302,7 +326,8 @@ def list_prs(state, limit, lite=False):
     lite=True skips the CI rollup (used for the wide fetch behind the search box)."""
     # Most recently updated first (gh's default order is by creation time).
     base = ["gh", "pr", "list", "--state", state, "--limit", str(limit), "--search", "sort:updated-desc"]
-    base.append("--author=" + AUTHOR)  # `--author=` form so a value can never be read as another flag
+    if AUTHOR:
+        base.append("--author=" + AUTHOR)  # `--author=` form so a value can never be read as another flag
     base.append("--json")
     ci_ok, ci_error = True, None
     if lite:
@@ -334,6 +359,7 @@ def list_prs(state, limit, lite=False):
 
 _avatar_cache = {}
 _avatar_lock = threading.Lock()
+_MAX_AVATAR_CACHE = 500
 
 
 def _remember_avatar(avatars, actor):
@@ -342,8 +368,11 @@ def _remember_avatar(avatars, actor):
     login = actor.get("login")
     url = actor.get("avatarUrl")
     if login and url:
-        avatars[login] = url
+        if avatars is not None:
+            avatars[login] = url
         with _avatar_lock:
+            if len(_avatar_cache) >= _MAX_AVATAR_CACHE and login not in _avatar_cache:
+                _avatar_cache.pop(next(iter(_avatar_cache)))
             _avatar_cache[login] = url
 
 
@@ -406,7 +435,7 @@ def fetch_timeline(number):
         block = ((data.get("repository") or {}).get("pullRequest") or {}).get("timelineItems") or {}
         for n in block.get("nodes") or []:
             kind = n.get("__typename")
-            _remember_avatar(_avatar_cache, n.get("actor"))
+            _remember_avatar(None, n.get("actor"))
             ev = {"type": kind, "at": n.get("createdAt"), "actor": _who(n.get("actor"))}
             if kind in ("LabeledEvent", "UnlabeledEvent"):
                 lab = n.get("label") or {}
@@ -418,7 +447,7 @@ def fetch_timeline(number):
             elif kind == "PullRequestCommit":
                 c = n.get("commit") or {}
                 for a in (c.get("authors") or {}).get("nodes") or []:
-                    _remember_avatar(_avatar_cache, a.get("user"))
+                    _remember_avatar(None, a.get("user"))
                 authors = [(_who(a.get("user")) or a.get("name") or "") for a in (c.get("authors") or {}).get("nodes") or []]
                 ev.update(at=c.get("committedDate"), actor=authors[0] if authors else "", authors=authors,
                           sha=c.get("abbreviatedOid") or "", headline=c.get("messageHeadline") or "",

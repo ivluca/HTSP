@@ -22,7 +22,7 @@ async function loadFeatureStates() {
   // If the currently active tab was hidden, switch to first visible tab
   const activeTab = document.querySelector('.tab.active');
   if (activeTab && activeTab.style.display === 'none') {
-    const firstVisible = document.querySelector('.tab:not([style*="display: none"])');
+    const firstVisible = [...document.querySelectorAll('.tab')].find(t => t.style.display !== 'none');
     if (firstVisible) switchTab(firstVisible.dataset.target);
   }
 }
@@ -111,8 +111,11 @@ function renderDedupePatterns() {
       const newVal = itemEl.querySelector('.dedupe-edit-input').value.trim();
       
       if (newVal) {
-        dedupePatterns[idx] = newVal;
-        await saveDedupePatterns();
+        const isDuplicate = dedupePatterns.some((p, i) => i !== idx && p === newVal);
+        if (!isDuplicate) {
+          dedupePatterns[idx] = newVal;
+          await saveDedupePatterns();
+        }
       }
       renderDedupePatterns();
     });
@@ -131,9 +134,12 @@ function renderDedupePatterns() {
 }
 
 function escapeSettingHtml(text) {
-  const div = document.createElement('div');
-  div.textContent = text;
-  return div.innerHTML;
+  return String(text ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 async function renderPanel() {
@@ -355,8 +361,11 @@ async function renderPanel() {
     }
 
     await chrome.storage.local.remove([
-      'dedupePatterns', 'htspFeatures', 'prDashboardUrl', 'prDashboardState', 'defaultTab', 'themeMode'
+      'dedupePatterns', 'htspFeatures', 'prDashboardUrl', 'prDashboardState', 'defaultTab', 'themeMode', 'collapsedGroups'
     ]);
+    if (chrome.storage.session) {
+      await chrome.storage.session.remove('prDashboardSession');
+    }
     dedupePatterns = [];
     if (typeof applyThemeMode === 'function') applyThemeMode('system');
     await loadFeatureStates();

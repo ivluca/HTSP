@@ -3,55 +3,65 @@ const selectedTabs = new Set();
 const collapsedGroups = new Set();
 let lastClickedTabId = null;
 
-document.addEventListener('contextmenu', (e) => {
-  if (!e.target.closest('.browser-tab-item, .context-menu')) {
-    e.preventDefault();
-    closeContextMenu();
-  }
-});
+const tabManagerRoot = document.getElementById('tab-manager-container');
+if (tabManagerRoot) {
+  tabManagerRoot.addEventListener('contextmenu', (e) => {
+    if (!e.target.closest('.browser-tab-item, .context-menu')) {
+      e.preventDefault();
+      closeContextMenu();
+    }
+  });
+}
 
 async function mergeAllWindows() {
-  const currentWindow = await chrome.windows.getCurrent();
-  const [allWindows, allTabGroups] = await Promise.all([
-    chrome.windows.getAll({ populate: true }),
-    chrome.tabGroups.query({})
-  ]);
-  const otherWindows = allWindows.filter(win => win.id !== currentWindow.id);
-  const groupsByWindow = new Map();
-  for (const group of allTabGroups) {
-    if (!groupsByWindow.has(group.windowId)) groupsByWindow.set(group.windowId, []);
-    groupsByWindow.get(group.windowId).push(group);
-  }
+  try {
+    const currentWindow = await chrome.windows.getCurrent();
+    const [allWindows, allTabGroups] = await Promise.all([
+      chrome.windows.getAll({ populate: true, windowTypes: ['normal'] }),
+      chrome.tabGroups.query({})
+    ]);
+    const otherWindows = allWindows.filter(win => win.id !== currentWindow.id);
+    const groupsByWindow = new Map();
+    for (const group of allTabGroups) {
+      if (!groupsByWindow.has(group.windowId)) groupsByWindow.set(group.windowId, []);
+      groupsByWindow.get(group.windowId).push(group);
+    }
 
-  for (const win of otherWindows) {
-    const winTabs = win.tabs || [];
-    const winGroups = groupsByWindow.get(win.id) || [];
-    const tabsByGroup = new Map();
-    for (const t of winTabs) {
-      if (t.groupId !== -1) {
-        if (!tabsByGroup.has(t.groupId)) tabsByGroup.set(t.groupId, []);
-        tabsByGroup.get(t.groupId).push(t.id);
+    for (const win of otherWindows) {
+      const winTabs = win.tabs || [];
+      const winGroups = groupsByWindow.get(win.id) || [];
+      const tabsByGroup = new Map();
+      for (const t of winTabs) {
+        if (!t.pinned && t.groupId !== -1) {
+          if (!tabsByGroup.has(t.groupId)) tabsByGroup.set(t.groupId, []);
+          tabsByGroup.get(t.groupId).push(t.id);
+        }
+      }
+
+      const groupInfos = winGroups
+        .map(group => ({
+          title: group.title,
+          color: group.color,
+          tabIds: tabsByGroup.get(group.id) || []
+        }))
+        .filter(g => g.tabIds.length > 0);
+
+      const tabIdsToMove = winTabs.filter(t => !t.pinned).map(t => t.id);
+
+      if (tabIdsToMove.length > 0) {
+        await chrome.tabs.move(tabIdsToMove, { windowId: currentWindow.id, index: -1 });
+
+        await Promise.all(groupInfos.map(async (groupInfo) => {
+          const newGroupId = await chrome.tabs.group({
+            tabIds: groupInfo.tabIds,
+            createProperties: { windowId: currentWindow.id }
+          });
+          await chrome.tabGroups.update(newGroupId, { title: groupInfo.title, color: groupInfo.color });
+        }));
       }
     }
-
-    const groupInfos = winGroups
-      .map(group => ({
-        title: group.title,
-        color: group.color,
-        tabIds: tabsByGroup.get(group.id) || []
-      }))
-      .filter(g => g.tabIds.length > 0);
-
-    const tabIdsToMove = winTabs.filter(t => !t.pinned).map(t => t.id);
-
-    if (tabIdsToMove.length > 0) {
-      await chrome.tabs.move(tabIdsToMove, { windowId: currentWindow.id, index: -1 });
-
-      await Promise.all(groupInfos.map(async (groupInfo) => {
-        const newGroupId = await chrome.tabs.group({ tabIds: groupInfo.tabIds });
-        await chrome.tabGroups.update(newGroupId, { title: groupInfo.title, color: groupInfo.color });
-      }));
-    }
+  } catch (err) {
+    console.error('Merge all windows failed:', err);
   }
 
   // Force an immediate re-render after all moves complete — the debounced
@@ -92,23 +102,29 @@ async function closeDuplicateTabs() {
   for (const [, tabs] of urlMap) {
     if (tabs.length <= 1) continue;
 
-    // Keep the tab with the highest lastAccessed timestamp (most recently accessed)
-    // Fallback: if lastAccessed is undefined/equal, keep the one with the highest id (opened later)
+    // Prefer keeping pinned tabs, then most recently accessed, then highest id.
     tabs.sort((a, b) => {
+      if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
       const aTime = a.lastAccessed || 0;
       const bTime = b.lastAccessed || 0;
       if (bTime !== aTime) return bTime - aTime;
       return b.id - a.id;
     });
 
-    // The first element (index 0) is kept; the rest are duplicates to be closed
+    // The first element (index 0) is kept; never close pinned duplicates automatically.
     const [, ...duplicates] = tabs;
-    duplicates.forEach(tab => tabsToClose.push(tab.id));
+    duplicates.forEach(tab => {
+      if (!tab.pinned) tabsToClose.push(tab.id);
+    });
   }
 
   if (tabsToClose.length === 0) return;
 
-  await chrome.tabs.remove(tabsToClose);
+  try {
+    await chrome.tabs.remove(tabsToClose);
+  } catch (err) {
+    console.error('Close duplicate tabs failed:', err);
+  }
 
   // Force an immediate re-render — duplicate closures fire many tab events
   // simultaneously; the debounce may settle on stale cache data.
@@ -159,24 +175,9 @@ function setupTabManagerHeader() {
  * normal debounced CACHE_UPDATED message can arrive too late or be skipped.
  */
 async function forceRefreshRender() {
-  // Ask the service worker to rebuild the cache synchronously and wait for
-  // the acknowledgement before rendering so we always paint fresh data.
-  await new Promise((resolve) => {
-    const listener = (msg) => {
-      if (msg.type === 'CACHE_UPDATED') {
-        chrome.runtime.onMessage.removeListener(listener);
-        resolve();
-      }
-    };
-    chrome.runtime.onMessage.addListener(listener);
-    // Trigger an immediate cache rebuild in the service worker.
-    chrome.runtime.sendMessage({ type: 'FORCE_CACHE_REBUILD' }).catch(() => {});
-    // Safety timeout: if no acknowledgement arrives within 1 s, render anyway.
-    setTimeout(() => {
-      chrome.runtime.onMessage.removeListener(listener);
-      resolve();
-    }, 1000);
-  });
+  try {
+    await chrome.runtime.sendMessage({ type: 'FORCE_CACHE_REBUILD' });
+  } catch (_) { /* service worker may be starting */ }
   requestRenderBrowserTabs();
 }
 
@@ -217,25 +218,17 @@ async function removeTabsFromCache(tabIds) {
 
 
 let headerInitialised = false;
-// Set to true when a CACHE_UPDATED event arrives while the tab-manager panel
-// is hidden (user is on a different section).  switchTab() reads this flag and
-// triggers a fresh render so we never display stale data on re-entry.
-let pendingRenderWhileHidden = false;
 
 async function renderBrowserTabs() {
   const container = document.getElementById('window-groups-container');
 
   // Bail out early before any async work when the tab manager isn't visible.
-  // Record that a render was requested so switchTab() can trigger it on re-entry.
   if (document.getElementById('tab-manager-container').classList.contains('hidden')) {
-    pendingRenderWhileHidden = true;
     return;
   }
-  pendingRenderWhileHidden = false;
 
-
-  // Only show loader on the very first load.
-  if (!container.hasChildNodes()) {
+  // Only show loader on the very first load (ignoring HTML comment nodes).
+  if (container.childElementCount === 0) {
     container.innerHTML = '<div class="loader">Loading...</div>';
   }
 
@@ -270,6 +263,12 @@ async function renderBrowserTabs() {
 
   const groupMap = new Map(allTabGroups.map(group => [group.id, group]));
   const allTabs = allWindows.reduce((acc, win) => acc.concat(win.tabs || []), []);
+
+  // Prune hiddenTabs for tabs that have been closed.
+  const liveTabIds = new Set(allTabs.map(t => t.id));
+  for (const id of hiddenTabs) {
+    if (!liveTabIds.has(id)) hiddenTabs.delete(id);
+  }
 
   // --- Build new content in a fragment to prevent flicker ---
   const fragment = document.createDocumentFragment();
@@ -452,14 +451,17 @@ function createTabItem(tab, displayTitle) {
 
     if (e.shiftKey && lastClickedTabId !== null) {
       const allTabElements = [...document.querySelectorAll('.browser-tab-item')];
-      const lastClickedIndex = allTabElements.findIndex(el => parseInt(el.dataset.tabId) === lastClickedTabId);
-      const currentIndex = allTabElements.findIndex(el => parseInt(el.dataset.tabId) === currentTabId);
-      
-      const [start, end] = [lastClickedIndex, currentIndex].sort((a, b) => a - b);
-      
-      for (let i = start; i <= end; i++) {
-        const tabId = parseInt(allTabElements[i].dataset.tabId);
-        selectedTabs.add(tabId);
+      const lastClickedIndex = allTabElements.findIndex(el => parseInt(el.dataset.tabId, 10) === lastClickedTabId);
+      const currentIndex = allTabElements.findIndex(el => parseInt(el.dataset.tabId, 10) === currentTabId);
+
+      if (lastClickedIndex !== -1 && currentIndex !== -1) {
+        const [start, end] = [lastClickedIndex, currentIndex].sort((a, b) => a - b);
+        for (let i = start; i <= end; i++) {
+          const tabId = parseInt(allTabElements[i].dataset.tabId, 10);
+          selectedTabs.add(tabId);
+        }
+      } else {
+        selectedTabs.add(currentTabId);
       }
     } else if (e.ctrlKey || e.metaKey) {
       if (selectedTabs.has(currentTabId)) {
@@ -554,8 +556,33 @@ function createTabItem(tab, displayTitle) {
 }
 
 async function showGroupDialog(tabIds) {
+  const existingDialog = document.querySelector('.dialog-overlay');
+  if (existingDialog) existingDialog.remove();
+
+  // Chrome does not allow grouping pinned tabs.
+  const tabInfos = await Promise.all(
+    tabIds.map(id => chrome.tabs.get(id).catch(() => null))
+  );
+  const groupableTabs = tabInfos.filter(t => t && !t.pinned);
+  if (groupableTabs.length === 0) return;
+  const groupableIds = groupableTabs.map(t => t.id);
+
   const dialog = document.createElement('div');
   dialog.className = 'dialog-overlay';
+  dialog.setAttribute('role', 'dialog');
+  dialog.setAttribute('aria-modal', 'true');
+
+  const closeDialog = () => {
+    document.removeEventListener('keydown', escHandler);
+    dialog.remove();
+  };
+  const escHandler = (e) => {
+    if (e.key === 'Escape') closeDialog();
+  };
+  document.addEventListener('keydown', escHandler);
+  dialog.addEventListener('click', (e) => {
+    if (e.target === dialog) closeDialog();
+  });
 
   const dialogContent = document.createElement('div');
   dialogContent.className = 'dialog-content';
@@ -570,7 +597,7 @@ async function showGroupDialog(tabIds) {
   nameInput.placeholder = 'Group Name';
   form.appendChild(nameInput);
 
-  const colors = ['grey', 'blue', 'red', 'yellow', 'green', 'pink', 'purple', 'cyan'];
+  const colors = ['grey', 'blue', 'red', 'yellow', 'green', 'pink', 'purple', 'cyan', 'orange'];
   const colorContainer = document.createElement('div');
   colorContainer.className = 'color-options';
   
@@ -580,7 +607,7 @@ async function showGroupDialog(tabIds) {
     colorOption.dataset.color = color;
     if (color === 'blue') colorOption.classList.add('selected'); // Default to blue
     colorOption.addEventListener('click', () => {
-      document.querySelectorAll('.color-option').forEach(el => el.classList.remove('selected'));
+      colorContainer.querySelectorAll('.color-option').forEach(el => el.classList.remove('selected'));
       colorOption.classList.add('selected');
     });
     colorContainer.appendChild(colorOption);
@@ -598,7 +625,7 @@ async function showGroupDialog(tabIds) {
   const cancelBtn = document.createElement('button');
   cancelBtn.type = 'button';
   cancelBtn.textContent = 'Cancel';
-  cancelBtn.addEventListener('click', () => dialog.remove());
+  cancelBtn.addEventListener('click', closeDialog);
   buttonContainer.appendChild(cancelBtn);
   
   form.appendChild(buttonContainer);
@@ -606,20 +633,24 @@ async function showGroupDialog(tabIds) {
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const groupName = nameInput.value.trim();
-    const selectedColor = document.querySelector('.color-option.selected').dataset.color;
-    
-    const firstTab = await chrome.tabs.get(tabIds[0]);
-    const windowId = firstTab.windowId;
+    const selectedEl = colorContainer.querySelector('.color-option.selected');
+    const selectedColor = selectedEl ? selectedEl.dataset.color : 'blue';
+    const windowId = groupableTabs[0].windowId;
 
-    const newGroupId = await chrome.tabs.group({
-      tabIds: tabIds,
-      createProperties: { windowId: windowId }
-    });
-    const updateProperties = { title: groupName, color: selectedColor };
-    await chrome.tabGroups.update(newGroupId, /** @type {chrome.tabGroups.UpdateProperties} */ (updateProperties));
-    
+    try {
+      const newGroupId = await chrome.tabs.group({
+        tabIds: groupableIds,
+        createProperties: { windowId }
+      });
+      const updateProperties = { title: groupName, color: selectedColor };
+      await chrome.tabGroups.update(newGroupId, /** @type {chrome.tabGroups.UpdateProperties} */ (updateProperties));
+    } catch (err) {
+      console.error('Create tab group failed:', err);
+    }
+
     selectedTabs.clear();
-    dialog.remove();
+    syncSelectionUI();
+    closeDialog();
   });
 
   dialogContent.appendChild(form);
@@ -712,8 +743,13 @@ async function showContextMenu(x, y) {
 
     if (!item.disabled) {
       menuItem.addEventListener('click', async () => {
-        await item.action();
+        try {
+          await item.action();
+        } catch (err) {
+          console.error('Context menu action failed:', err);
+        }
         selectedTabs.clear();
+        syncSelectionUI();
         closeContextMenu();
       });
     }

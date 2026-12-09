@@ -35,7 +35,7 @@
 
     if (!container) return;
 
-    outputArea.addEventListener('click', (e) => {
+    outputArea.addEventListener('click', async (e) => {
       const btn = e.target.closest('.jv-copy-btn');
       if (!btn || !copyValueMap.has(btn)) return;
       e.stopPropagation();
@@ -43,7 +43,8 @@
       const text = value !== null && typeof value === 'object'
         ? JSON.stringify(value, null, 2)
         : String(value);
-      navigator.clipboard.writeText(text).then(() => {
+      try {
+        await navigator.clipboard.writeText(text);
         btn.innerHTML = CHECK_SVG;
         btn.classList.add('copied');
         clearTimeout(btn._copyTimer);
@@ -51,7 +52,9 @@
           btn.innerHTML = COPY_SVG;
           btn.classList.remove('copied');
         }, 1500);
-      }).catch(() => {});
+      } catch (err) {
+        showError('Copy failed: ' + (err && err.message ? err.message : 'Clipboard unavailable'));
+      }
     });
 
     // Search event (debounced so the full tree isn't rebuilt on every keystroke)
@@ -143,16 +146,28 @@
     }
   }
 
+  function countNodes(val, limit) {
+    if (val === null || typeof val !== 'object') return 1;
+    let count = 1;
+    const values = Array.isArray(val) ? val : Object.values(val);
+    for (let i = 0; i < values.length; i++) {
+      count += countNodes(values[i], limit - count);
+      if (count >= limit) return count;
+    }
+    return count;
+  }
+
   function renderTree(data) {
     outputArea.innerHTML = '';
     const ul = document.createElement('ul');
     ul.className = 'jv-tree';
-    buildNode(ul, null, data, true);
+    const isLarge = countNodes(data, 3001) > 3000;
+    buildNode(ul, null, data, 0, isLarge);
     outputArea.appendChild(ul);
   }
 
   // ── Tree Builder ───────────────────────────────────────────────────────────
-  function buildNode(parentEl, key, value, isRoot, depth) {
+  function buildNode(parentEl, key, value, depth, autoCollapseDeep) {
     if (depth === undefined) depth = 0;
     const INDENT = 20; // px per depth level
 
@@ -169,17 +184,18 @@
     const isObj = value !== null && typeof value === 'object';
     const isArr = Array.isArray(value);
 
-    let hasMatch = false;
-
     if (isObj) {
       const childCount = isArr ? value.length : Object.keys(value).length;
-      toggle.className = childCount > 0 ? 'jv-toggle expanded' : 'jv-toggle leaf';
+      const startCollapsed = childCount > 0 && autoCollapseDeep && depth >= 2 && !searchTerm;
+      toggle.className = childCount > 0
+        ? (startCollapsed ? 'jv-toggle collapsed' : 'jv-toggle expanded')
+        : 'jv-toggle leaf';
 
       // Key
       if (key !== null) {
         const keySpan = document.createElement('span');
         keySpan.className = 'jv-key';
-        if (appendHighlightedText(keySpan, JSON.stringify(key))) hasMatch = true;
+        appendHighlightedText(keySpan, JSON.stringify(key));
         content.appendChild(keySpan);
       }
 
@@ -193,7 +209,7 @@
       const summary = document.createElement('span');
       summary.className = 'jv-summary';
       summary.textContent = ` ${childCount} items `;
-      summary.style.display = 'none';
+      summary.style.display = startCollapsed ? 'inline' : 'none';
       content.appendChild(summary);
 
       // Copy button for this node
@@ -206,27 +222,23 @@
       if (childCount > 0) {
         // Children list — no CSS indent class needed, depth handles it
         const childUl = document.createElement('ul');
-        childUl.className = 'jv-children';
+        childUl.className = startCollapsed ? 'jv-children collapsed' : 'jv-children';
 
         const entries = isArr
           ? value.map((v, i) => [i, v])
           : Object.entries(value);
 
-        let childHasMatch = false;
         entries.forEach(([k, v]) => {
-          if (buildNode(childUl, k, v, false, depth + 1)) {
-            childHasMatch = true;
-          }
+          buildNode(childUl, k, v, depth + 1, autoCollapseDeep);
         });
-        hasMatch = hasMatch || childHasMatch;
 
         li.appendChild(childUl);
 
-        // Closing bracket row
-        const closeLi = document.createElement('li');
+        // Closing bracket row (kept as div inside li so ul > li stays valid HTML)
         const closeRow = document.createElement('div');
-        closeRow.className = 'jv-row';
+        closeRow.className = 'jv-row jv-close-row';
         closeRow.style.paddingLeft = (depth * INDENT) + 'px';
+        if (startCollapsed) closeRow.style.display = 'none';
         const closeToggleSpacer = document.createElement('span');
         closeToggleSpacer.className = 'jv-toggle leaf';
         const closeBracket = document.createElement('span');
@@ -234,16 +246,16 @@
         closeBracket.textContent = isArr ? ']' : '}';
         closeRow.appendChild(closeToggleSpacer);
         closeRow.appendChild(closeBracket);
-        closeLi.appendChild(closeRow);
-        li.appendChild(closeLi);
+        li.appendChild(closeRow);
 
         // Toggle expand/collapse
-        const toggleCollapse = () => {
-          const collapsed = childUl.classList.toggle('collapsed');
+        const setCollapsed = (collapsed) => {
+          childUl.classList.toggle('collapsed', collapsed);
           toggle.className = collapsed ? 'jv-toggle collapsed' : 'jv-toggle expanded';
           summary.style.display = collapsed ? 'inline' : 'none';
-          closeLi.style.display = collapsed ? 'none' : '';
+          closeRow.style.display = collapsed ? 'none' : '';
         };
+        const toggleCollapse = () => setCollapsed(!childUl.classList.contains('collapsed'));
 
         toggle.addEventListener('click', toggleCollapse);
         summary.addEventListener('click', toggleCollapse);
@@ -256,13 +268,13 @@
       if (key !== null) {
         const keySpan = document.createElement('span');
         keySpan.className = 'jv-key';
-        if (appendHighlightedText(keySpan, JSON.stringify(key))) hasMatch = true;
+        appendHighlightedText(keySpan, JSON.stringify(key));
         content.appendChild(keySpan);
       }
 
       const valSpan = document.createElement('span');
       valSpan.className = getValueClass(value);
-      if (appendHighlightedText(valSpan, formatValue(value))) hasMatch = true;
+      appendHighlightedText(valSpan, formatValue(value));
       content.appendChild(valSpan);
 
       const copyBtn = makeCopyBtn(value);
@@ -273,7 +285,6 @@
     }
 
     parentEl.appendChild(li);
-    return hasMatch || (!key && isRoot);
   }
 
   // ── Helpers ────────────────────────────────────────────────────────────────
@@ -321,9 +332,27 @@
     activateSearchMatch();
   }
 
+  function expandAncestors(el) {
+    let cur = el.closest('.jv-children.collapsed');
+    while (cur) {
+      cur.classList.remove('collapsed');
+      const ownerLi = cur.parentElement;
+      if (ownerLi) {
+        const toggle = ownerLi.querySelector(':scope > .jv-row > .jv-toggle');
+        if (toggle) toggle.className = 'jv-toggle expanded';
+        const summary = ownerLi.querySelector(':scope > .jv-row .jv-summary');
+        if (summary) summary.style.display = 'none';
+        const closeRow = ownerLi.querySelector(':scope > .jv-close-row');
+        if (closeRow) closeRow.style.display = '';
+      }
+      cur = ownerLi ? ownerLi.closest('.jv-children.collapsed') : null;
+    }
+  }
+
   function activateSearchMatch() {
     const el = searchResults[currentSearchIndex];
     if (el) {
+      expandAncestors(el);
       el.classList.add('active');
       el.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }

@@ -899,6 +899,7 @@
     S.selected = null;
     S.detail = null;
     S.detailReq++;
+    if (mdObserver) mdObserver.disconnect();
     if (root) {
       root.querySelectorAll('.prd-pr.active').forEach((n) => n.classList.remove('active'));
     }
@@ -1434,6 +1435,7 @@
   function renderConversation() {
     const pane = $('#prd-pane-conv');
     if (!pane) return;
+    if (mdObserver) mdObserver.disconnect();
     pane.textContent = '';
     const d = S.detail;
     if (!d) return;
@@ -1575,7 +1577,7 @@
     ]);
   }
 
-  function selectPR(number, initialTab) {
+  function selectPR(number) {
     const pr = findPR(number);
     if (!pr) return;
     const list = $('#prd-list');
@@ -1592,6 +1594,7 @@
     if (root) {
       root.querySelectorAll('.prd-pr').forEach((n) => n.classList.toggle('active', n.dataset.number === String(number)));
     }
+    saveSessionState();
     renderShell(pr);
     loadDetail(number);
   }
@@ -1653,7 +1656,7 @@
           S.extra[n] = pseudoPr(await api('/api/pr?number=' + n));
         } catch (_) { return; }
       }
-      selectPR(n, sess.tab);
+      selectPR(n);
     } catch (_) { /* ignore */ }
   }
 

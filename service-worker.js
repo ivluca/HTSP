@@ -18,46 +18,58 @@ async function updateCache() {
 // --- Event Listeners for Cache Updates ---
 
 // Update cache & context menus on startup
-chrome.runtime.onStartup.addListener(() => {
-  updateCache();
-  createImageContextMenus();
+chrome.runtime.onStartup.addListener(async () => {
+  try {
+    await updateCache();
+    createImageContextMenus();
+  } catch (err) {
+    console.error('Startup init failed:', err);
+  }
 });
 
 // Update cache, DNR rules & context menus on install
 chrome.runtime.onInstalled.addListener(async () => {
-  await updateCache();
-  createImageContextMenus();
-  
-  // Also set up the declarativeNetRequest rules
-  // All four AI sites need the same headers removed to allow iframe embedding.
-  // Use a single rule with a combined domain list instead of four separate rules.
-  const rules = [
-    {
-      id: 1,
-      priority: 1,
-      action: {
-        type: "modifyHeaders",
-        responseHeaders: [
-          { header: "x-frame-options", operation: "remove" },
-          { header: "frame-options", operation: "remove" },
-          { header: "content-security-policy", operation: "remove" }
-        ]
-      },
-      condition: {
-        requestDomains: [
-          "gemini.google.com",
-          "accounts.google.com"
-        ],
-        resourceTypes: ["main_frame", "sub_frame"]
+  try {
+    await updateCache();
+    createImageContextMenus();
+
+    // Remove framing/CSP headers only on sub_frame requests initiated by this extension
+    // or the embedded Google auth/Gemini frames so main_frame security is untouched.
+    const rules = [
+      {
+        id: 1,
+        priority: 1,
+        action: {
+          type: "modifyHeaders",
+          responseHeaders: [
+            { header: "x-frame-options", operation: "remove" },
+            { header: "frame-options", operation: "remove" },
+            { header: "content-security-policy", operation: "remove" }
+          ]
+        },
+        condition: {
+          requestDomains: [
+            "gemini.google.com",
+            "accounts.google.com"
+          ],
+          initiatorDomains: [
+            chrome.runtime.id,
+            "gemini.google.com",
+            "accounts.google.com"
+          ],
+          resourceTypes: ["sub_frame"]
+        }
       }
-    }
-  ];
-  const existingRules = await chrome.declarativeNetRequest.getDynamicRules();
-  const existingRuleIds = existingRules.map(rule => rule.id);
-  await chrome.declarativeNetRequest.updateDynamicRules({
-    removeRuleIds: existingRuleIds,
-    addRules: rules
-  });
+    ];
+    const existingRules = await chrome.declarativeNetRequest.getDynamicRules();
+    const existingRuleIds = existingRules.map(rule => rule.id);
+    await chrome.declarativeNetRequest.updateDynamicRules({
+      removeRuleIds: existingRuleIds,
+      addRules: rules
+    });
+  } catch (err) {
+    console.error('Install init failed:', err);
+  }
 });
 
 
@@ -164,9 +176,14 @@ function buildImageFilename(srcUrl, ext) {
   let base = 'image';
   try {
     const name = new URL(srcUrl).pathname.split('/').pop() || '';
-    base = name.replace(/\.[^.]+$/, '') || 'image';
+    const stripped = name.replace(/\.[^.]+$/, '') || 'image';
+    try {
+      base = decodeURIComponent(stripped);
+    } catch (_) {
+      base = stripped;
+    }
   } catch (_) { /* keep default */ }
-  base = decodeURIComponent(base).replace(/[^a-zA-Z0-9_\-]/g, '_').slice(0, 100) || 'image';
+  base = base.replace(/[^a-zA-Z0-9_\-]/g, '_').slice(0, 100) || 'image';
   return `${base}.${ext}`;
 }
 
@@ -205,13 +222,25 @@ async function saveImageAs(srcUrl, fmt) {
   });
 }
 
+async function flashBadge(text, color) {
+  try {
+    await chrome.action.setBadgeBackgroundColor({ color });
+    await chrome.action.setBadgeText({ text });
+    setTimeout(() => {
+      chrome.action.setBadgeText({ text: '' }).catch(() => {});
+    }, 2000);
+  } catch (_) { /* ignore */ }
+}
+
 chrome.contextMenus.onClicked.addListener(async (info) => {
   const fmt = IMAGE_FORMATS.find(f => info.menuItemId === `htsp-save-image-${f.id}`);
   if (!fmt || !info.srcUrl) return;
   try {
     await saveImageAs(info.srcUrl, fmt);
+    await flashBadge('✓', '#188038');
   } catch (e) {
     console.error('Save image as failed:', e);
+    await flashBadge('!', '#c5221f');
   }
 });
 
@@ -220,10 +249,16 @@ chrome.contextMenus.onClicked.addListener(async (info) => {
 // too slow or miss events when many tabs change at once (merge / dedupe).
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg.type === 'FORCE_CACHE_REBUILD') {
-    updateCache()
-      .then(() => sendMessageToSidePanel({ type: 'CACHE_UPDATED' }))
-      .catch(console.error);
-    sendResponse({ ok: true });
-    return false;
+    (async () => {
+      try {
+        await updateCache();
+        sendMessageToSidePanel({ type: 'CACHE_UPDATED' });
+        sendResponse({ ok: true });
+      } catch (err) {
+        console.error('Force cache rebuild failed:', err);
+        sendResponse({ ok: false, error: String(err) });
+      }
+    })();
+    return true;
   }
 });

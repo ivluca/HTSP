@@ -16,9 +16,9 @@ UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 UNIT="$UNIT_DIR/$NAME.service"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APP="$SCRIPT_DIR/pr_dashboard.py"
-REPO="${PR_DASHBOARD_REPO:-/home/ubuntu/Workspaces/SDE/sde-eol-poc}"   # the repository whose PRs are shown
+REPO="${PR_DASHBOARD_REPO:-$(pwd)}"   # the repository whose PRs are shown
 PORT="${PR_DASHBOARD_PORT:-8765}"
-AUTHOR="${PR_DASHBOARD_AUTHOR:-vti-levanthanh-exv}"
+AUTHOR="${PR_DASHBOARD_AUTHOR:-}"
 
 die() { echo "ERROR: $*" >&2; exit 1; }
 need() { command -v "$1" >/dev/null 2>&1 || die "'$1' not found in PATH"; }
@@ -37,7 +37,7 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=%t/bus
 Environment=PATH=/usr/local/bin:/usr/bin:/bin
 Environment=PR_DASHBOARD_REPO=$REPO
 Environment=PR_DASHBOARD_PORT=$PORT
-Environment=PR_DASHBOARD_AUTHOR=$AUTHOR
+${AUTHOR:+Environment=PR_DASHBOARD_AUTHOR=$AUTHOR}
 ExecStart=$(command -v python3) -u $APP
 Restart=on-failure
 RestartSec=3
@@ -75,7 +75,7 @@ cmd_install() {
 
   for _ in 1 2 3 4 5 6 7 8 9 10; do
     if curl -fsS "http://127.0.0.1:$PORT/api/meta" >/dev/null 2>&1; then
-      echo "OK: http://127.0.0.1:$PORT is up (author: $AUTHOR)"
+      echo "OK: http://127.0.0.1:$PORT is up${AUTHOR:+ (author: $AUTHOR)}"
       echo "Unit: $UNIT"
       return 0
     fi
