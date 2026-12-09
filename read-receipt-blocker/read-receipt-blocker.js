@@ -4,6 +4,7 @@ const FEATURES = [
   { id: 'gemini-frame',           label: 'Gemini' },
   { id: 'pr-dashboard-container', label: 'GitHub' },
   { id: 'json-viewer-container',  label: 'JSON Viewer' },
+  { id: 'notes-container',        label: 'Notes' },
 ];
 
 async function loadFeatureStates() {
@@ -60,14 +61,14 @@ function renderDedupePatterns() {
     <div class="dedupe-pattern-item" data-index="${i}">
       <span class="dedupe-pattern-text">${escapeSettingHtml(p)}</span>
       <div class="dedupe-pattern-edit-container hidden">
-        <textarea class="dedupe-edit-input" rows="2">${escapeSettingHtml(p)}</textarea>
+        <input type="text" class="dedupe-edit-input" value="${escapeSettingHtml(p)}">
         <button class="dedupe-save-btn" data-index="${i}" title="Save">
           <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M20.5355 20.5355C22 19.0711 22 16.714 22 12C22 7.28595 22 4.92893 20.5355 3.46447C19.0711 2 16.714 2 12 2C7.28595 2 4.92893 2 3.46447 3.46447C2 4.92893 2 7.28595 2 12C2 16.714 2 19.0711 3.46447 20.5355C4.92893 22 7.28595 22 12 22C16.714 22 19.0711 22 20.5355 20.5355Z" opacity=".5"/><path d="M17.4545 6.90347C17.784 7.1545 17.8476 7.62509 17.5966 7.95457L10.7394 16.9546C10.6029 17.1338 10.393 17.2421 10.1678 17.2496C9.94267 17.2571 9.72605 17.163 9.57788 16.9933L6.43502 13.3933C6.16261 13.0812 6.19473 12.6075 6.50677 12.3351C6.8188 12.0626 7.29259 12.0948 7.565 12.4068L10.1034 15.3144L16.4034 7.04551C16.6545 6.71603 17.1251 6.65243 17.4545 6.90347Z"/></svg>
         </button>
       </div>
       <div class="dedupe-item-actions">
         <button class="dedupe-edit-btn" data-index="${i}" title="Edit">
-          <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path opacity=".5" d="M20 21.2498C20.4142 21.2498 20.75 21.5855 20.75 21.9998C20.75 22.414 20.4142 22.7498 20 22.7498H4C3.58579 22.7498 3.25 22.414 3.25 21.9998C3.25 21.5855 3.58579 21.2498 4 21.2498H20Z"/><path opacity=".5" d="M14.6309 2.92163C15.8597 1.69279 17.8522 1.69279 19.0811 2.92163C20.3096 4.15048 20.3098 6.14309 19.0811 7.37182L18.3711 8.08178C18.342 8.07215 18.3121 8.06187 18.2822 8.05151C17.5324 7.79136 16.5493 7.3 15.626 6.3767C14.7026 5.45331 14.2113 4.47033 13.9512 3.72045C13.9408 3.69044 13.9306 3.66081 13.9209 3.63159L14.6309 2.92163Z"/><path d="M13.9511 3.59961L13.9205 3.63017C13.9303 3.65952 13.9403 3.68928 13.9508 3.71942C14.211 4.4693 14.7018 5.45232 15.6252 6.37574C16.5487 7.29915 17.5317 7.79002 18.2816 8.05018C18.3113 8.0605 18.3407 8.07046 18.3696 8.08005L11.5198 14.9299C11.058 15.3917 10.827 15.6227 10.5724 15.8213C10.2721 16.0555 9.94711 16.2564 9.60326 16.4202C9.31177 16.5591 9.00196 16.6624 8.38235 16.869L5.11497 17.9581C4.81005 18.0597 4.47388 17.9804 4.24661 17.7531C4.01934 17.5258 3.93998 17.1897 4.04162 16.8847L5.13074 13.6173C5.33728 12.9977 5.44055 12.6879 5.57947 12.3964C5.74334 12.0526 5.94418 11.7276 6.17844 11.4273C6.37702 11.1727 6.60794 10.9418 7.06971 10.48L13.9511 3.59961Z"/></svg>
+          <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>
         </button>
         <button class="dedupe-remove-btn" data-index="${i}" title="Remove">
           <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M19.0068 5L5.00684 19"/><path d="M19 19L5 5"/></svg>
@@ -88,12 +89,14 @@ function renderDedupePatterns() {
   listEl.querySelectorAll('.dedupe-edit-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       // Hide all other open edits
+      listEl.querySelectorAll('.dedupe-pattern-item.is-editing').forEach(el => el.classList.remove('is-editing'));
       listEl.querySelectorAll('.dedupe-pattern-edit-container:not(.hidden)').forEach(el => el.classList.add('hidden'));
       listEl.querySelectorAll('.dedupe-pattern-text.hidden').forEach(el => el.classList.remove('hidden'));
       listEl.querySelectorAll('.dedupe-item-actions.hidden').forEach(el => el.classList.remove('hidden'));
 
       const idx = parseInt(btn.dataset.index);
       const itemEl = listEl.querySelector(`.dedupe-pattern-item[data-index="${idx}"]`);
+      itemEl.classList.add('is-editing');
       itemEl.querySelector('.dedupe-pattern-text').classList.add('hidden');
       itemEl.querySelector('.dedupe-item-actions').classList.add('hidden');
       const editContainer = itemEl.querySelector('.dedupe-pattern-edit-container');
@@ -133,6 +136,15 @@ function renderDedupePatterns() {
   });
 }
 
+function showOptionsToast(msg = 'Saved') {
+  const toast = document.getElementById('options-toast');
+  if (!toast) return;
+  toast.textContent = msg;
+  toast.classList.add('visible');
+  clearTimeout(showOptionsToast._t);
+  showOptionsToast._t = setTimeout(() => toast.classList.remove('visible'), 1600);
+}
+
 function escapeSettingHtml(text) {
   return String(text ?? '')
     .replace(/&/g, '&amp;')
@@ -147,11 +159,19 @@ async function renderPanel() {
   if (!container) return;
 
   // Load feature states and PR Dashboard server URL
-  const stored = await chrome.storage.local.get(['htspFeatures', 'prDashboardUrl', 'defaultTab', 'themeMode']);
+  const stored = await chrome.storage.local.get([
+    'htspFeatures', 'prDashboardUrl', 'defaultTab', 'themeMode', 'geminiAutoSleepMinutes', 'tabAutoSleepMinutes'
+  ]);
   const featureStates = stored.htspFeatures || {};
   const prDashboardUrl = stored.prDashboardUrl || 'http://127.0.0.1:8765';
   const defaultTab = stored.defaultTab || 'tab-manager-container';
   const themeMode = stored.themeMode || 'system';
+  const geminiAutoSleepMinutes = typeof stored.geminiAutoSleepMinutes === 'number'
+    ? stored.geminiAutoSleepMinutes
+    : 10;
+  const tabAutoSleepMinutes = typeof stored.tabAutoSleepMinutes === 'number'
+    ? stored.tabAutoSleepMinutes
+    : 0;
 
   const DEFAULT_TAB_OPTIONS = [
     ...FEATURES,
@@ -178,22 +198,31 @@ async function renderPanel() {
     `;
   }).join('');
 
+  const manifestVersion = (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.getManifest)
+    ? chrome.runtime.getManifest().version
+    : '';
+
+  const THEME_OPTIONS = [
+    { id: 'system', label: 'System' },
+    { id: 'light', label: 'Light' },
+    { id: 'dark', label: 'Dark' },
+  ];
+  const themeSegmentsHtml = THEME_OPTIONS.map(t => `
+    <button type="button" class="rrb-seg-btn ${themeMode === t.id ? 'active' : ''}" data-theme-mode="${t.id}" aria-pressed="${themeMode === t.id}">${t.label}</button>
+  `).join('');
+
   container.innerHTML = `
+    <div id="options-toast" role="status" aria-live="polite">Saved</div>
     <div class="setting-list">
       <div class="setting-group">
         <div class="setting-section-header">General</div>
         <div class="setting-section-card">
           <div class="setting-item">
-            <label class="setting-text" for="theme-mode-select">
+            <div class="setting-text">
               <span class="setting-title">Theme</span>
-            </label>
-            <div class="rrb-select-wrap">
-              <select id="theme-mode-select" class="rrb-select">
-                <option value="system" ${themeMode === 'system' ? 'selected' : ''}>System</option>
-                <option value="light" ${themeMode === 'light' ? 'selected' : ''}>Light</option>
-                <option value="dark" ${themeMode === 'dark' ? 'selected' : ''}>Dark</option>
-              </select>
-              <svg xmlns="http://www.w3.org/2000/svg" class="rrb-select-chevron" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 9L12 15L5 9"/></svg>
+            </div>
+            <div class="rrb-segmented" role="group" aria-label="Theme">
+              ${themeSegmentsHtml}
             </div>
           </div>
           <div class="setting-item">
@@ -207,16 +236,44 @@ async function renderPanel() {
               <svg xmlns="http://www.w3.org/2000/svg" class="rrb-select-chevron" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 9L12 15L5 9"/></svg>
             </div>
           </div>
+          <div class="setting-item">
+            <label class="setting-text" for="gemini-sleep-select">
+              <span class="setting-title">Gemini Auto-Sleep</span>
+            </label>
+            <div class="rrb-select-wrap">
+              <select id="gemini-sleep-select" class="rrb-select">
+                <option value="0" ${geminiAutoSleepMinutes === 0 ? 'selected' : ''}>Off</option>
+                <option value="5" ${geminiAutoSleepMinutes === 5 ? 'selected' : ''}>5 min</option>
+                <option value="10" ${geminiAutoSleepMinutes === 10 ? 'selected' : ''}>10 min</option>
+                <option value="30" ${geminiAutoSleepMinutes === 30 ? 'selected' : ''}>30 min</option>
+              </select>
+              <svg xmlns="http://www.w3.org/2000/svg" class="rrb-select-chevron" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 9L12 15L5 9"/></svg>
+            </div>
+          </div>
         </div>
       </div>
 
       <div class="setting-group">
         <div class="setting-section-header">Tab Manager</div>
         <div class="setting-section-card">
+          <div class="setting-item">
+            <label class="setting-text" for="tab-sleep-select">
+              <span class="setting-title">Tab Auto-Sleep</span>
+            </label>
+            <div class="rrb-select-wrap">
+              <select id="tab-sleep-select" class="rrb-select">
+                <option value="0" ${tabAutoSleepMinutes === 0 ? 'selected' : ''}>Off</option>
+                <option value="5" ${tabAutoSleepMinutes === 5 ? 'selected' : ''}>5 min</option>
+                <option value="15" ${tabAutoSleepMinutes === 15 ? 'selected' : ''}>15 min</option>
+                <option value="30" ${tabAutoSleepMinutes === 30 ? 'selected' : ''}>30 min</option>
+                <option value="60" ${tabAutoSleepMinutes === 60 ? 'selected' : ''}>60 min</option>
+              </select>
+              <svg xmlns="http://www.w3.org/2000/svg" class="rrb-select-chevron" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 9L12 15L5 9"/></svg>
+            </div>
+          </div>
           <div class="setting-item dedupe-setting">
             <label class="setting-text" for="dedupe-pattern-input">
               <span class="setting-title">Dedupe URL Patterns</span>
-              <span class="setting-desc">URLs containing these keywords will be grouped as duplicates regardless of query parameters</span>
             </label>
             <div class="dedupe-input-row">
               <input type="text" id="dedupe-pattern-input" placeholder="e.g. chat.google.com">
@@ -233,7 +290,6 @@ async function renderPanel() {
           <div class="setting-item dedupe-setting">
             <label class="setting-text" for="prd-url-input">
               <span class="setting-title">Local Backend URL</span>
-              <span class="setting-desc">Endpoint of pr_dashboard.py (default http://127.0.0.1:8765)</span>
             </label>
             <div class="dedupe-input-row">
               <input type="url" id="prd-url-input" placeholder="http://127.0.0.1:8765" value="${escapeSettingHtml(prDashboardUrl)}">
@@ -245,12 +301,22 @@ async function renderPanel() {
 
       <div class="setting-group">
         <div class="setting-section-header">Features</div>
-        <div class="setting-section-card">
+        <div class="setting-section-card rrb-features-grid">
           ${featureTogglesHtml}
         </div>
       </div>
 
+      <div class="setting-group">
+        <div class="setting-section-header">Shortcuts</div>
+        <div class="setting-section-card rrb-shortcuts-card">
+          <div class="rrb-shortcut-row"><span>Focus search</span><span class="rrb-kbd-group"><kbd>/</kbd><kbd>Ctrl+K</kbd></span></div>
+          <div class="rrb-shortcut-row"><span>Range / Multi-select</span><span class="rrb-kbd-group"><kbd>Shift+Click</kbd><kbd>Ctrl+Click</kbd></span></div>
+          <div class="rrb-shortcut-row"><span>Open top match</span><span class="rrb-kbd-group"><kbd>Enter</kbd></span></div>
+        </div>
+      </div>
+
       <button type="button" id="reset-all-settings" class="reset-settings-btn">Reset All Settings</button>
+      ${manifestVersion ? `<div class="options-version">HTSP v${escapeSettingHtml(manifestVersion)}</div>` : ''}
     </div>
   `;
 
@@ -265,6 +331,7 @@ async function renderPanel() {
       await saveDedupePatterns();
       dedupeInput.value = '';
       renderDedupePatterns();
+      showOptionsToast('Pattern added');
     }
   }
 
@@ -312,18 +379,40 @@ async function renderPanel() {
     }
   });
 
-  // Theme mode handler
-  const themeModeSelect = document.getElementById('theme-mode-select');
-  themeModeSelect.addEventListener('change', async (e) => {
-    const val = e.target.value;
-    await chrome.storage.local.set({ themeMode: val });
-    if (typeof applyThemeMode === 'function') applyThemeMode(val);
+  // Theme mode segmented control handler
+  container.querySelectorAll('.rrb-seg-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const val = btn.dataset.themeMode;
+      container.querySelectorAll('.rrb-seg-btn').forEach(b => {
+        const active = b.dataset.themeMode === val;
+        b.classList.toggle('active', active);
+        b.setAttribute('aria-pressed', String(active));
+      });
+      await chrome.storage.local.set({ themeMode: val });
+      if (typeof applyThemeMode === 'function') applyThemeMode(val);
+      showOptionsToast();
+    });
   });
 
   // Default startup tab handler
   const defaultTabSelect = document.getElementById('default-tab-select');
   defaultTabSelect.addEventListener('change', async (e) => {
     await chrome.storage.local.set({ defaultTab: e.target.value });
+    showOptionsToast();
+  });
+
+  // Gemini auto-sleep handler
+  const geminiSleepSelect = document.getElementById('gemini-sleep-select');
+  geminiSleepSelect.addEventListener('change', async (e) => {
+    await chrome.storage.local.set({ geminiAutoSleepMinutes: parseInt(e.target.value, 10) || 0 });
+    showOptionsToast();
+  });
+
+  // Tab auto-sleep handler
+  const tabSleepSelect = document.getElementById('tab-sleep-select');
+  tabSleepSelect.addEventListener('change', async (e) => {
+    await chrome.storage.local.set({ tabAutoSleepMinutes: parseInt(e.target.value, 10) || 0 });
+    showOptionsToast();
   });
 
   // Feature toggles
@@ -342,6 +431,7 @@ async function renderPanel() {
           await chrome.storage.local.set({ defaultTab: fallback.value });
         }
       }
+      showOptionsToast();
     });
   });
 
@@ -361,7 +451,8 @@ async function renderPanel() {
     }
 
     await chrome.storage.local.remove([
-      'dedupePatterns', 'htspFeatures', 'prDashboardUrl', 'prDashboardState', 'defaultTab', 'themeMode', 'collapsedGroups'
+      'dedupePatterns', 'htspFeatures', 'prDashboardUrl', 'prDashboardState',
+      'defaultTab', 'themeMode', 'collapsedGroups', 'geminiAutoSleepMinutes', 'tabAutoSleepMinutes'
     ]);
     if (chrome.storage.session) {
       await chrome.storage.session.remove('prDashboardSession');

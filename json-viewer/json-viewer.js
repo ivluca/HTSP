@@ -103,7 +103,7 @@
       input.style.height = Math.min(input.scrollHeight, 240) + 'px';
     });
 
-    // Clear button — resets everything
+    // Clear button - resets everything
     clearBtn.addEventListener('click', () => {
       input.value = '';
       input.style.height = 'auto';
@@ -220,17 +220,25 @@
       li.appendChild(row);
 
       if (childCount > 0) {
-        // Children list — no CSS indent class needed, depth handles it
+        // Children list - no CSS indent class needed, depth handles it
         const childUl = document.createElement('ul');
         childUl.className = startCollapsed ? 'jv-children collapsed' : 'jv-children';
 
-        const entries = isArr
-          ? value.map((v, i) => [i, v])
-          : Object.entries(value);
+        let childrenRendered = !startCollapsed;
+        const renderChildren = () => {
+          if (childrenRendered) return;
+          childrenRendered = true;
+          const entries = isArr
+            ? value.map((v, i) => [i, v])
+            : Object.entries(value);
+          entries.forEach(([k, v]) => {
+            buildNode(childUl, k, v, depth + 1, autoCollapseDeep);
+          });
+        };
 
-        entries.forEach(([k, v]) => {
-          buildNode(childUl, k, v, depth + 1, autoCollapseDeep);
-        });
+        if (!startCollapsed) {
+          renderChildren();
+        }
 
         li.appendChild(childUl);
 
@@ -250,6 +258,7 @@
 
         // Toggle expand/collapse
         const setCollapsed = (collapsed) => {
+          if (!collapsed) renderChildren();
           childUl.classList.toggle('collapsed', collapsed);
           toggle.className = collapsed ? 'jv-toggle collapsed' : 'jv-toggle expanded';
           summary.style.display = collapsed ? 'inline' : 'none';
@@ -409,10 +418,13 @@
     errorBar.textContent = '';
   }
 
-  // ── Init on DOMContentLoaded ───────────────────────────────────────────────
-  document.addEventListener('DOMContentLoaded', () => {
+  // ── Lazy Init on Tab Activation ────────────────────────────────────────────
+  let jvActivated = false;
+  window.onJsonViewerActivated = function () {
+    if (jvActivated) return;
+    jvActivated = true;
     init();
     showEmpty();
-  });
+  };
 
 })();

@@ -12,7 +12,12 @@ const icons = {
   eye: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4C7.81811 4 4.97196 6.49956 3.27489 8.70433C2.42496 9.80853 2 10.3606 2 12C2 13.6394 2.42496 14.1915 3.27489 15.2957C4.97196 17.5004 7.81811 20 12 20C16.1819 20 19.028 17.5004 20.7251 15.2957C21.575 14.1915 22 13.6394 22 12C22 10.3606 21.575 9.80853 20.7251 8.70433C19.028 6.49956 16.1819 4 12 4Z"/><path d="M15 12C15 13.6569 13.6569 15 12 15C10.3431 15 9 13.6569 9 12C9 10.3431 10.3431 9 12 9C13.6569 9 15 10.3431 15 12Z"/></svg>',
   plus: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22C7.28595 22 4.92893 22 3.46447 20.5355C2 19.0711 2 16.714 2 12C2 7.28595 2 4.92893 3.46447 3.46447C4.92893 2 7.28595 2 12 2C16.714 2 19.0711 2 20.5355 3.46447C22 4.92893 22 7.28595 22 12C22 16.714 22 19.0711 20.5355 20.5355C19.0711 22 16.714 22 12 22Z"/><path d="M15 12L12 12M12 12L9 12M12 12L12 9M12 12L12 15"/></svg>',
   minus: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22C7.28595 22 4.92893 22 3.46447 20.5355C2 19.0711 2 16.714 2 12C2 7.28595 2 4.92893 3.46447 3.46447C4.92893 2 7.28595 2 12 2C16.714 2 19.0711 2 20.5355 3.46447C22 4.92893 22 7.28595 22 12C22 16.714 22 19.0711 20.5355 20.5355C19.0711 22 16.714 22 12 22Z"/><path d="M15 12H9"/></svg>',
-  dedupe: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22H15C17.8284 22 19.2426 22 20.1213 21.1213C21 20.2426 21 18.8284 21 16V11C21 8.17157 21 6.75736 20.1213 5.87868C19.2426 5 17.8284 5 15 5H12C9.17157 5 7.75736 5 6.87868 5.87868C6 6.75736 6 8.17157 6 11V16C6 18.8284 6 20.2426 6.87868 21.1213C7.75736 22 9.17157 22 12 22Z"/><path d="M6 19C4.34315 19 3 17.6569 3 16V10C3 6.22876 3 4.34315 4.17157 3.17157C5.34315 2 7.22876 2 11 2H15C16.6569 2 18 3.34315 18 5"/><path d="M15.7979 15.7981L13.4998 13.5M13.4998 13.5L11.2017 11.2019M13.4998 13.5L15.7979 11.2019M13.4998 13.5L11.2017 15.7981"/></svg>'
+  dedupe: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22H15C17.8284 22 19.2426 22 20.1213 21.1213C21 20.2426 21 18.8284 21 16V11C21 8.17157 21 6.75736 20.1213 5.87868C19.2426 5 17.8284 5 15 5H12C9.17157 5 7.75736 5 6.87868 5.87868C6 6.75736 6 8.17157 6 11V16C6 18.8284 6 20.2426 6.87868 21.1213C7.75736 22 9.17157 22 12 22Z"/><path d="M6 19C4.34315 19 3 17.6569 3 16V10C3 6.22876 3 4.34315 4.17157 3.17157C5.34315 2 7.22876 2 11 2H15C16.6569 2 18 3.34315 18 5"/><path d="M15.7979 15.7981L13.4998 13.5M13.4998 13.5L11.2017 11.2019M13.4998 13.5L15.7979 11.2019M13.4998 13.5L11.2017 15.7981"/></svg>',
+  sleep: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>',
+  domain: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8"/><path d="M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>',
+  copy: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
+  volumeOn: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>',
+  volumeOff: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>'
 };
 
 const tooltips = {
@@ -21,8 +26,16 @@ const tooltips = {
   close: 'Close Tab',
   folderOpen: 'Group Tabs',
   ungroup: 'Ungroup Tabs',
-  dedupe: 'Close Duplicate Tabs'
+  dedupe: 'Close Duplicate Tabs',
+  sleep: 'Sleep Inactive Tabs (Free RAM)',
+  domain: 'Auto-Group by Domain'
 };
+
+let activeTargetId = null;
+let geminiSleepTimer = null;
+let geminiAutoSleepMinutes = 10;
+let tabAutoSleepTimer = null;
+let tabAutoSleepMinutes = 0;
 
 let themeMode = 'system';
 
@@ -61,19 +74,69 @@ function createActionButton(iconName, isActive, onClick) {
   return btn;
 }
 
+function isGeminiLoaded() {
+  const frame = document.getElementById('gemini-frame');
+  return Boolean(frame && frame.src && frame.src !== 'about:blank');
+}
+
+function updateGeminiTabIndicator() {
+  const geminiTab = document.querySelector('.tab[data-target="gemini-frame"]');
+  if (geminiTab) {
+    geminiTab.classList.toggle('is-loaded', isGeminiLoaded());
+  }
+  const sleepMenuItem = document.getElementById('dropdown-sleep-gemini');
+  if (sleepMenuItem) {
+    sleepMenuItem.style.display = isGeminiLoaded() ? 'block' : 'none';
+  }
+}
+
+function sleepGeminiFrame() {
+  clearTimeout(geminiSleepTimer);
+  geminiSleepTimer = null;
+  const frame = document.getElementById('gemini-frame');
+  if (!frame || !isGeminiLoaded()) return;
+  frame.src = 'about:blank';
+  updateGeminiTabIndicator();
+  if (activeTargetId === 'gemini-frame') {
+    switchTab('tab-manager-container');
+  }
+}
+
+function scheduleGeminiSleep() {
+  clearTimeout(geminiSleepTimer);
+  geminiSleepTimer = null;
+  if (geminiAutoSleepMinutes > 0 && activeTargetId !== 'gemini-frame' && isGeminiLoaded()) {
+    geminiSleepTimer = setTimeout(sleepGeminiFrame, geminiAutoSleepMinutes * 60 * 1000);
+  }
+}
+
 function switchTab(targetId) {
   const allTabs = document.querySelectorAll('.tab');
   const iframesAndContainers = document.querySelectorAll('.ai-frame');
   const dropdownContent = document.getElementById('dropdown-content');
-  
+  const prevTargetId = activeTargetId;
+  activeTargetId = targetId;
+
+  if (prevTargetId === 'pr-dashboard-container' && targetId !== 'pr-dashboard-container') {
+    if (typeof onPrDashboardDeactivated === 'function') onPrDashboardDeactivated();
+  }
+
   iframesAndContainers.forEach(c => c.classList.add('hidden'));
   const target = document.getElementById(targetId);
   if (target) {
-    if (target.tagName === 'IFRAME' && !target.src && target.dataset.src) {
+    if (target.tagName === 'IFRAME' && (!target.src || target.src === 'about:blank') && target.dataset.src) {
       target.src = target.dataset.src;
     }
     target.classList.remove('hidden');
   }
+
+  if (targetId === 'gemini-frame') {
+    clearTimeout(geminiSleepTimer);
+    geminiSleepTimer = null;
+  } else {
+    scheduleGeminiSleep();
+  }
+  updateGeminiTabIndicator();
 
   if (dropdownContent) dropdownContent.classList.remove('show');
   const dropdownBtn = document.getElementById('dropdown-btn');
@@ -87,6 +150,12 @@ function switchTab(targetId) {
   }
   if (targetId === 'pr-dashboard-container') {
     if (typeof onPrDashboardActivated === 'function') onPrDashboardActivated();
+  }
+  if (targetId === 'json-viewer-container') {
+    if (typeof onJsonViewerActivated === 'function') onJsonViewerActivated();
+  }
+  if (targetId === 'notes-container') {
+    if (typeof onNotesActivated === 'function') onNotesActivated();
   }
   if (targetId === 'read-receipt-container') {
     if (typeof onOptionsActivated === 'function') onOptionsActivated();
@@ -123,6 +192,18 @@ function setupEventListeners() {
       item.addEventListener('click', () => switchTab(item.dataset.target));
       dropdownContent.appendChild(item);
     });
+
+    const sleepItem = document.createElement('a');
+    sleepItem.id = 'dropdown-sleep-gemini';
+    sleepItem.textContent = 'Sleep Gemini (Free RAM)';
+    sleepItem.classList.add('dropdown-item', 'dropdown-item-action');
+    sleepItem.style.display = 'none';
+    sleepItem.addEventListener('click', () => {
+      sleepGeminiFrame();
+      dropdownContent.classList.remove('show');
+      if (dropdownBtn) dropdownBtn.setAttribute('aria-expanded', 'false');
+    });
+    dropdownContent.appendChild(sleepItem);
   }
 
   if (dropdownBtn && dropdownContent) {
@@ -187,15 +268,77 @@ function setupEventListeners() {
   });
 }
 
+function startTabAutoSleepMonitor() {
+  if (tabAutoSleepTimer) {
+    clearInterval(tabAutoSleepTimer);
+    tabAutoSleepTimer = null;
+  }
+  if (tabAutoSleepMinutes <= 0) return;
+  const thresholdMs = tabAutoSleepMinutes * 60 * 1000;
+  tabAutoSleepTimer = setInterval(async () => {
+    try {
+      const allTabs = await chrome.tabs.query({});
+      const now = Date.now();
+      const targets = allTabs.filter(t =>
+        typeof isTabDiscardable === 'function' &&
+        isTabDiscardable(t) &&
+        t.lastAccessed &&
+        (now - t.lastAccessed) >= thresholdMs
+      );
+      if (targets.length > 0) {
+        await Promise.allSettled(targets.map(t => chrome.tabs.discard(t.id)));
+        if (typeof forceRefreshRender === 'function' && activeTargetId === 'tab-manager-container') {
+          forceRefreshRender();
+        }
+      }
+    } catch (err) {
+      console.error('Tab auto-sleep check failed:', err);
+    }
+  }, 60 * 1000);
+}
+
 document.addEventListener('DOMContentLoaded', async () => {
   setupEventListeners();
   checkColorScheme();
-  const { themeMode: savedThemeMode } = await chrome.storage.local.get('themeMode');
+  const {
+    themeMode: savedThemeMode,
+    geminiAutoSleepMinutes: savedSleepMin,
+    tabAutoSleepMinutes: savedTabSleepMin
+  } = await chrome.storage.local.get(['themeMode', 'geminiAutoSleepMinutes', 'tabAutoSleepMinutes']);
   applyThemeMode(savedThemeMode || 'system');
+  if (typeof savedSleepMin === 'number') {
+    geminiAutoSleepMinutes = savedSleepMin;
+  }
+  if (typeof savedTabSleepMin === 'number') {
+    tabAutoSleepMinutes = savedTabSleepMin;
+  }
+  startTabAutoSleepMonitor();
+
+  // Global search focus shortcut: "/" or Ctrl/Cmd+K focuses the active panel's search input.
+  document.addEventListener('keydown', (e) => {
+    const isCmdK = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k';
+    const activeEl = document.activeElement;
+    const isTyping = activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.isContentEditable);
+    const isSlash = e.key === '/' && !isTyping && !e.ctrlKey && !e.metaKey && !e.altKey;
+    if (!isCmdK && !isSlash) return;
+    const searchMap = {
+      'tab-manager-container': '#tm-search',
+      'pr-dashboard-container': '#prd-q',
+      'json-viewer-container': '#jv-search',
+      'notes-container': '#notes-search'
+    };
+    const sel = searchMap[activeTargetId];
+    const input = sel ? document.querySelector(sel) : null;
+    if (input) {
+      e.preventDefault();
+      input.focus();
+      input.select?.();
+    }
+  });
 
   // Refresh the tab list when the user switches back to this window/panel
   // after working elsewhere.  visibilitychange fires when the browser window
-  // regains focus or a DevTools panel is foregrounded — covers the "idle for
+  // regains focus or a DevTools panel is foregrounded - covers the "idle for
   // a long time then back" scenario that the port-disconnect path may miss.
   document.addEventListener('visibilitychange', () => {
     const tmContainer = document.getElementById('tab-manager-container');
@@ -214,6 +357,18 @@ chrome.runtime.onMessage.addListener((request) => {
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && changes.themeMode) {
     applyThemeMode(changes.themeMode.newValue || 'system');
+  }
+  if (area === 'local' && changes.geminiAutoSleepMinutes) {
+    geminiAutoSleepMinutes = typeof changes.geminiAutoSleepMinutes.newValue === 'number'
+      ? changes.geminiAutoSleepMinutes.newValue
+      : 10;
+    scheduleGeminiSleep();
+  }
+  if (area === 'local' && changes.tabAutoSleepMinutes) {
+    tabAutoSleepMinutes = typeof changes.tabAutoSleepMinutes.newValue === 'number'
+      ? changes.tabAutoSleepMinutes.newValue
+      : 0;
+    startTabAutoSleepMonitor();
   }
 });
 

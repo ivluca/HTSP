@@ -2,6 +2,53 @@ const hiddenTabs = new Set();
 const selectedTabs = new Set();
 const collapsedGroups = new Set();
 let lastClickedTabId = null;
+let tabSearchQuery = '';
+let tmToastTimer = null;
+let delegationInitialised = false;
+
+function showTmToast(message) {
+  const container = document.getElementById('tab-manager-container');
+  if (!container) return;
+  let toast = document.getElementById('tm-toast');
+  if (!toast) {
+    toast = document.createElement('div');
+    toast.id = 'tm-toast';
+    container.appendChild(toast);
+  }
+  toast.textContent = message;
+  toast.classList.add('visible');
+  clearTimeout(tmToastTimer);
+  tmToastTimer = setTimeout(() => {
+    toast.classList.remove('visible');
+  }, 2400);
+}
+
+function isTabMuted(tab) {
+  return Boolean(tab.muted || (tab.mutedInfo && tab.mutedInfo.muted));
+}
+
+function isTabDiscardable(tab) {
+  return Boolean(
+    tab &&
+    !tab.active &&
+    !tab.pinned &&
+    !tab.audible &&
+    !tab.discarded &&
+    tab.url &&
+    !tab.url.startsWith('chrome://') &&
+    !tab.url.startsWith('chrome-extension://')
+  );
+}
+
+function getTabHostname(url) {
+  try {
+    const u = new URL(url);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return '';
+    return u.hostname.replace(/^www\./, '');
+  } catch (_) {
+    return '';
+  }
+}
 
 const tabManagerRoot = document.getElementById('tab-manager-container');
 if (tabManagerRoot) {
@@ -64,7 +111,7 @@ async function mergeAllWindows() {
     console.error('Merge all windows failed:', err);
   }
 
-  // Force an immediate re-render after all moves complete — the debounced
+  // Force an immediate re-render after all moves complete - the debounced
   // service-worker events may arrive late or be coalesced, causing stale UI.
   await forceRefreshRender();
 }
@@ -118,17 +165,93 @@ async function closeDuplicateTabs() {
     });
   }
 
-  if (tabsToClose.length === 0) return;
+  if (tabsToClose.length === 0) {
+    showTmToast('No duplicate tabs found');
+    return;
+  }
 
   try {
     await chrome.tabs.remove(tabsToClose);
+    showTmToast(`Closed ${tabsToClose.length} duplicate tab${tabsToClose.length === 1 ? '' : 's'}`);
   } catch (err) {
     console.error('Close duplicate tabs failed:', err);
   }
 
-  // Force an immediate re-render — duplicate closures fire many tab events
+  // Force an immediate re-render - duplicate closures fire many tab events
   // simultaneously; the debounce may settle on stale cache data.
   await forceRefreshRender();
+}
+
+async function sleepInactiveTabs() {
+  try {
+    const allTabs = await chrome.tabs.query({});
+    const targets = allTabs.filter(isTabDiscardable);
+    if (targets.length === 0) {
+      showTmToast('No inactive tabs to sleep');
+      return;
+    }
+    const results = await Promise.allSettled(
+      targets.map(t => chrome.tabs.discard(t.id))
+    );
+    const slept = results.filter(r => r.status === 'fulfilled').length;
+    showTmToast(`Put ${slept} tab${slept === 1 ? '' : 's'} to sleep`);
+  } catch (err) {
+    console.error('Sleep inactive tabs failed:', err);
+  }
+  await forceRefreshRender();
+}
+
+async function autoGroupByDomain() {
+  try {
+    const allTabs = await chrome.tabs.query({ windowType: 'normal' });
+    const byWindowDomain = new Map();
+    for (const tab of allTabs) {
+      if (tab.pinned || tab.groupId !== -1) continue;
+      const host = getTabHostname(tab.url);
+      if (!host) continue;
+      const key = `${tab.windowId}::${host}`;
+      if (!byWindowDomain.has(key)) byWindowDomain.set(key, { windowId: tab.windowId, host, tabIds: [] });
+      byWindowDomain.get(key).tabIds.push(tab.id);
+    }
+
+    let groupCount = 0;
+    let tabCount = 0;
+    const palette = ['blue', 'cyan', 'green', 'yellow', 'orange', 'pink', 'purple', 'grey'];
+    for (const entry of byWindowDomain.values()) {
+      if (entry.tabIds.length < 2) continue;
+      const newGroupId = await chrome.tabs.group({
+        tabIds: entry.tabIds,
+        createProperties: { windowId: entry.windowId }
+      });
+      const color = palette[groupCount % palette.length];
+      await chrome.tabGroups.update(newGroupId, { title: entry.host, color });
+      groupCount++;
+      tabCount += entry.tabIds.length;
+    }
+
+    if (groupCount === 0) {
+      showTmToast('No ungrouped domain pairs found');
+    } else {
+      showTmToast(`Grouped ${tabCount} tabs into ${groupCount} group${groupCount === 1 ? '' : 's'}`);
+    }
+  } catch (err) {
+    console.error('Auto-group by domain failed:', err);
+  }
+  await forceRefreshRender();
+}
+
+async function copyTabsToClipboard(tabs, asMarkdown) {
+  if (!tabs || tabs.length === 0) return;
+  const text = tabs
+    .map(t => asMarkdown ? `- [${t.title || t.url}](${t.url})` : t.url)
+    .join('\n');
+  try {
+    await navigator.clipboard.writeText(text);
+    showTmToast(`Copied ${tabs.length} ${asMarkdown ? 'Markdown link' : 'URL'}${tabs.length === 1 ? '' : 's'}`);
+  } catch (err) {
+    console.error('Copy failed:', err);
+    showTmToast('Clipboard unavailable');
+  }
 }
 
 function updateGroupButtonState() {
@@ -144,11 +267,19 @@ function setupTabManagerHeader() {
   const tabManagerHeader = document.getElementById('tab-manager-header');
   tabManagerHeader.innerHTML = '';
 
+  const topRow = document.createElement('div');
+  topRow.className = 'tm-header-top';
+
   const actions = document.createElement('div');
   actions.classList.add('header-actions');
 
-  const mergeBtn = createActionButton('merge', false, mergeAllWindows);
+  const mergeBtn = createActionButton('merge', false, async () => {
+    await mergeAllWindows();
+    showTmToast('Merged all windows');
+  });
   const dedupeBtn = createActionButton('dedupe', false, closeDuplicateTabs);
+  const sleepBtn = createActionButton('sleep', false, sleepInactiveTabs);
+  const domainBtn = createActionButton('domain', false, autoGroupByDomain);
 
   const showLinksBtn = createActionButton('link', showLinks, async () => {
     showLinks = !showLinks;
@@ -163,9 +294,156 @@ function setupTabManagerHeader() {
     }
   });
 
-  actions.append(mergeBtn, dedupeBtn, showLinksBtn, groupBtn);
-  tabManagerHeader.append(actions);
+  actions.append(mergeBtn, dedupeBtn, sleepBtn, domainBtn, showLinksBtn, groupBtn);
+
+  const statsEl = document.createElement('span');
+  statsEl.id = 'tm-stats';
+  statsEl.className = 'tm-stats';
+
+  topRow.append(actions, statsEl);
+
+  const searchRow = document.createElement('div');
+  searchRow.className = 'tm-search-row';
+
+  const searchWrap = document.createElement('div');
+  searchWrap.className = 'tm-search-wrap';
+
+  const searchInput = document.createElement('input');
+  searchInput.type = 'search';
+  searchInput.id = 'tm-search';
+  searchInput.placeholder = 'Search tabs or URLs…';
+  searchInput.autocomplete = 'off';
+  searchInput.value = tabSearchQuery;
+
+  let searchTimer = null;
+  searchInput.addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      tabSearchQuery = searchInput.value.trim().toLowerCase();
+      requestRenderBrowserTabs();
+    }, 80);
+  });
+  searchInput.addEventListener('keydown', async (e) => {
+    if (e.key === 'Escape') {
+      if (searchInput.value) {
+        searchInput.value = '';
+        tabSearchQuery = '';
+        requestRenderBrowserTabs();
+      } else {
+        searchInput.blur();
+      }
+    } else if (e.key === 'Enter') {
+      const firstItem = document.querySelector('#window-groups-container .browser-tab-item');
+      if (firstItem) {
+        const tabId = parseInt(firstItem.dataset.tabId, 10);
+        const windowId = parseInt(firstItem.dataset.windowId, 10);
+        try {
+          await chrome.tabs.update(tabId, { active: true });
+          await chrome.windows.update(windowId, { focused: true });
+        } catch (_) { /* ignore */ }
+      }
+    }
+  });
+
+  searchWrap.appendChild(searchInput);
+
+  searchRow.append(searchWrap);
+  tabManagerHeader.append(topRow, searchRow);
   updateGroupButtonState();
+}
+
+function setupTabManagerDelegation() {
+  if (delegationInitialised) return;
+  const container = document.getElementById('window-groups-container');
+  if (!container) return;
+  delegationInitialised = true;
+
+  container.addEventListener('click', async (e) => {
+    const audioBtn = e.target.closest('.tm-audio-btn');
+    if (audioBtn) {
+      e.stopPropagation();
+      const tabItem = audioBtn.closest('.browser-tab-item');
+      if (!tabItem) return;
+      const tabId = parseInt(tabItem.dataset.tabId, 10);
+      const currentlyMuted = audioBtn.dataset.muted === 'true';
+      try {
+        await chrome.tabs.update(tabId, { muted: !currentlyMuted });
+        forceRefreshRender();
+      } catch (_) { /* tab closed */ }
+      return;
+    }
+
+    const closeBtn = e.target.closest('.browser-tab-actions .action-btn.close');
+    if (closeBtn) {
+      e.stopPropagation();
+      const tabItem = closeBtn.closest('.browser-tab-item');
+      if (!tabItem) return;
+      const tabId = parseInt(tabItem.dataset.tabId, 10);
+      try {
+        await chrome.tabs.remove(tabId);
+      } catch (_) { /* already closed */ }
+      selectedTabs.delete(tabId);
+      await removeTabsFromCache(tabId);
+      requestRenderBrowserTabs();
+      return;
+    }
+
+    const tabItem = e.target.closest('.browser-tab-item');
+    if (!tabItem) return;
+    e.stopPropagation();
+    const currentTabId = parseInt(tabItem.dataset.tabId, 10);
+    const windowId = parseInt(tabItem.dataset.windowId, 10);
+
+    if (e.shiftKey && lastClickedTabId !== null) {
+      const allTabElements = [...container.querySelectorAll('.browser-tab-item')];
+      const lastClickedIndex = allTabElements.findIndex(el => parseInt(el.dataset.tabId, 10) === lastClickedTabId);
+      const currentIndex = allTabElements.findIndex(el => parseInt(el.dataset.tabId, 10) === currentTabId);
+      if (lastClickedIndex !== -1 && currentIndex !== -1) {
+        const [start, end] = [lastClickedIndex, currentIndex].sort((a, b) => a - b);
+        for (let i = start; i <= end; i++) {
+          selectedTabs.add(parseInt(allTabElements[i].dataset.tabId, 10));
+        }
+      } else {
+        selectedTabs.add(currentTabId);
+      }
+    } else if (e.ctrlKey || e.metaKey) {
+      if (selectedTabs.has(currentTabId)) {
+        selectedTabs.delete(currentTabId);
+      } else {
+        selectedTabs.add(currentTabId);
+      }
+    } else {
+      if (e.target.closest('.action-btn')) return;
+      selectedTabs.clear();
+      selectedTabs.add(currentTabId);
+      try {
+        await chrome.tabs.update(currentTabId, { active: true });
+        await chrome.windows.update(windowId, { focused: true });
+      } catch (_) {
+        selectedTabs.delete(currentTabId);
+      }
+    }
+
+    lastClickedTabId = currentTabId;
+    syncSelectionUI();
+  });
+
+  container.addEventListener('contextmenu', async (e) => {
+    const tabItem = e.target.closest('.browser-tab-item');
+    if (!tabItem) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const tabId = parseInt(tabItem.dataset.tabId, 10);
+    if (!selectedTabs.has(tabId)) {
+      container.querySelectorAll('.browser-tab-item.is-selected').forEach(item => {
+        item.classList.remove('is-selected');
+      });
+      tabItem.classList.add('is-selected');
+      selectedTabs.clear();
+      selectedTabs.add(tabId);
+    }
+    await showContextMenu(e.clientX, e.clientY);
+  });
 }
 
 /**
@@ -244,20 +522,21 @@ async function renderBrowserTabs() {
     storage.collapsedGroups.forEach(id => collapsedGroups.add(id));
   }
 
-  // Prune stale group IDs from collapsedGroups — tab groups that have been
+  // Prune stale group IDs from collapsedGroups - tab groups that have been
   // deleted still linger in storage indefinitely otherwise.
   const liveGroupIds = new Set(allTabGroups.map(g => g.id));
   const staleIds = [...collapsedGroups].filter(id => !liveGroupIds.has(id));
   if (staleIds.length > 0) {
     staleIds.forEach(id => collapsedGroups.delete(id));
-    // Persist the cleaned-up set without awaiting — fire-and-forget is fine here.
+    // Persist the cleaned-up set without awaiting - fire-and-forget is fine here.
     chrome.storage.local.set({ collapsedGroups: Array.from(collapsedGroups) });
   }
 
-  // Build the header only once — subsequent renders just toggle button state.
+  // Build the header only once - subsequent renders just toggle button state.
 
   if (!headerInitialised) {
     setupTabManagerHeader();
+    setupTabManagerDelegation();
     headerInitialised = true;
   }
 
@@ -270,13 +549,30 @@ async function renderBrowserTabs() {
     if (!liveTabIds.has(id)) hiddenTabs.delete(id);
   }
 
+  // Update header stats (total & sleeping count).
+  const statsEl = document.getElementById('tm-stats');
+  if (statsEl) {
+    const sleepingCount = allTabs.filter(t => t.discarded).length;
+    statsEl.textContent = sleepingCount > 0
+      ? `${allTabs.length} tabs · ${sleepingCount} sleeping`
+      : `${allTabs.length} tabs`;
+  }
+
+  const filteredTabs = tabSearchQuery
+    ? allTabs.filter(tab => {
+        const titleMatch = (tab.title || '').toLowerCase().includes(tabSearchQuery);
+        const urlMatch = (tab.url || '').toLowerCase().includes(tabSearchQuery);
+        return titleMatch || urlMatch;
+      })
+    : allTabs;
+
   // --- Build new content in a fragment to prevent flicker ---
   const fragment = document.createDocumentFragment();
   const pinnedItems = [];
   const groupData = new Map();
   const windowOtherItems = new Map(); // windowId -> [tab item elements]
 
-  for (const tab of allTabs) {
+  for (const tab of filteredTabs) {
       if (tab.pinned) {
           pinnedItems.push(createTabItem(tab, tab.title));
       } else if (tab.groupId !== -1 && groupMap.has(tab.groupId)) {
@@ -360,6 +656,20 @@ async function renderBrowserTabs() {
         await chrome.storage.local.set({ collapsedGroups: Array.from(collapsedGroups) });
       });
 
+      const sleepGroupBtn = createActionButton('sleep', false, async () => {
+        const tabsInGroup = await chrome.tabs.query({ groupId: group.id });
+        const targets = tabsInGroup.filter(isTabDiscardable);
+        if (targets.length === 0) {
+          showTmToast('No active-RAM tabs to sleep in group');
+          return;
+        }
+        await Promise.allSettled(targets.map(t => chrome.tabs.discard(t.id)));
+        showTmToast(`Put ${targets.length} tab${targets.length === 1 ? '' : 's'} to sleep`);
+        await forceRefreshRender();
+      });
+      sleepGroupBtn.title = 'Sleep Tabs in Group';
+      groupHeader.appendChild(sleepGroupBtn);
+
       const ungroupAllBtn = createActionButton('ungroup', false, async () => {
         const tabsInGroup = await chrome.tabs.query({ groupId: group.id });
         const tabIdsToUngroup = tabsInGroup.map(tab => tab.id);
@@ -408,10 +718,10 @@ async function renderBrowserTabs() {
     fragment.appendChild(windowEl);
   }
 
-  if (allTabs.length === 0) {
+  if (filteredTabs.length === 0) {
     const emptyEl = document.createElement('div');
     emptyEl.className = 'tm-empty-state';
-    emptyEl.textContent = 'No open tabs';
+    emptyEl.textContent = allTabs.length === 0 ? 'No open tabs' : 'No matching tabs';
     fragment.appendChild(emptyEl);
   }
 
@@ -443,74 +753,22 @@ function createTabItem(tab, displayTitle) {
   tabItem.dataset.windowId = tab.windowId;
 
   if (tab.active) tabItem.classList.add('is-active');
+  if (tab.discarded) tabItem.classList.add('is-discarded');
   if (selectedTabs.has(tab.id)) tabItem.classList.add('is-selected');
-  
-  tabItem.addEventListener('click', async (e) => {
-    e.stopPropagation();
-    const currentTabId = parseInt(tabItem.dataset.tabId);
 
-    if (e.shiftKey && lastClickedTabId !== null) {
-      const allTabElements = [...document.querySelectorAll('.browser-tab-item')];
-      const lastClickedIndex = allTabElements.findIndex(el => parseInt(el.dataset.tabId, 10) === lastClickedTabId);
-      const currentIndex = allTabElements.findIndex(el => parseInt(el.dataset.tabId, 10) === currentTabId);
-
-      if (lastClickedIndex !== -1 && currentIndex !== -1) {
-        const [start, end] = [lastClickedIndex, currentIndex].sort((a, b) => a - b);
-        for (let i = start; i <= end; i++) {
-          const tabId = parseInt(allTabElements[i].dataset.tabId, 10);
-          selectedTabs.add(tabId);
-        }
-      } else {
-        selectedTabs.add(currentTabId);
-      }
-    } else if (e.ctrlKey || e.metaKey) {
-      if (selectedTabs.has(currentTabId)) {
-        selectedTabs.delete(currentTabId);
-      } else {
-        selectedTabs.add(currentTabId);
-      }
-    } else {
-      if (e.target.closest('.action-btn')) return;
-      selectedTabs.clear();
-      selectedTabs.add(currentTabId);
-      try {
-        await chrome.tabs.update(currentTabId, { active: true });
-        await chrome.windows.update(tab.windowId, { focused: true });
-      } catch (err) {
-        // Tab or window was closed after the cache was rendered — drop the stale entry.
-        selectedTabs.delete(currentTabId);
-      }
-    }
-    
-    lastClickedTabId = currentTabId;
-    syncSelectionUI();
-  });
-
-  tabItem.addEventListener('contextmenu', async (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (!selectedTabs.has(tab.id)) {
-      document.querySelectorAll('.browser-tab-item.is-selected').forEach(item => {
-        item.classList.remove('is-selected');
-      });
-      tabItem.classList.add('is-selected');
-      selectedTabs.clear();
-      selectedTabs.add(tab.id);
-    }
-    await showContextMenu(e.clientX, e.clientY);
-  });
-  
   const mainPart = document.createElement('div');
   mainPart.classList.add('browser-tab-item-main');
-  
+
   const clickablePart = document.createElement('div');
   clickablePart.classList.add('browser-tab-item-main-clickable');
   clickablePart.title = displayTitle;
-  
+
   const favicon = document.createElement('img');
+  favicon.loading = 'lazy';
+  favicon.decoding = 'async';
   const favUrl = tab.favIconUrl;
   // Favicons of other extensions are chrome-extension:// URLs we are not allowed
-  // to load (web_accessible_resources of THAT extension) — use our fallback icon.
+  // to load (web_accessible_resources of THAT extension) - use our fallback icon.
   const isBlockedFavicon = favUrl && favUrl.startsWith('chrome-extension://') && !favUrl.startsWith(chrome.runtime.getURL(''));
   favicon.src = (favUrl && !isBlockedFavicon) ? favUrl : 'images/icon.png';
   favicon.onerror = () => {
@@ -525,24 +783,35 @@ function createTabItem(tab, displayTitle) {
     title.classList.add('blurred');
   }
   clickablePart.appendChild(title);
-  
+
   const actions = document.createElement('div');
   actions.classList.add('browser-tab-actions');
 
-  const closeBtn = createActionButton('close', false, async () => {
-    try {
-      await chrome.tabs.remove(tab.id);
-    } catch (err) {
-      // Tab was already closed elsewhere — nothing to do, the list refresh will drop it.
-    }
-    selectedTabs.delete(tab.id);
-    // Optimistically remove the closed tab from the session cache and re-render
-    // immediately, without waiting for the debounced service-worker message.
-    await removeTabsFromCache(tab.id);
-    requestRenderBrowserTabs();
-  });
+  if (tab.discarded) {
+    const sleepBadge = document.createElement('span');
+    sleepBadge.className = 'tm-sleep-badge';
+    sleepBadge.title = 'Tab sleeping (RAM freed)';
+    sleepBadge.textContent = 'Zzz';
+    actions.appendChild(sleepBadge);
+  }
 
-  actions.append(closeBtn);
+  const muted = isTabMuted(tab);
+  if (tab.audible || muted) {
+    const audioBtn = document.createElement('button');
+    audioBtn.type = 'button';
+    audioBtn.className = 'action-btn tm-audio-btn' + (muted ? ' is-muted' : '');
+    audioBtn.dataset.muted = String(muted);
+    audioBtn.title = muted ? 'Unmute Tab' : 'Mute Tab';
+    audioBtn.innerHTML = muted ? icons.volumeOff : icons.volumeOn;
+    actions.appendChild(audioBtn);
+  }
+
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.className = 'action-btn close';
+  closeBtn.title = tooltips.close;
+  closeBtn.innerHTML = icons.close;
+  actions.appendChild(closeBtn);
 
   mainPart.append(clickablePart, actions);
 
@@ -690,6 +959,23 @@ async function showContextMenu(x, y) {
         );
       }
     },
+    { label: 'Sleep Tab(s)', icon: 'sleep', disabled: !tabsInfo.some(t => !t.active && !t.discarded), action: async () => {
+        const targets = tabsInfo.filter(t => !t.active && !t.discarded);
+        if (targets.length === 0) return;
+        const results = await Promise.allSettled(targets.map(t => chrome.tabs.discard(t.id)));
+        const slept = results.filter(r => r.status === 'fulfilled').length;
+        showTmToast(`Put ${slept} tab${slept === 1 ? '' : 's'} to sleep`);
+        await forceRefreshRender();
+      }
+    },
+    { label: tabsInfo.some(isTabMuted) ? 'Unmute' : 'Mute', icon: tabsInfo.some(isTabMuted) ? 'volumeOn' : 'volumeOff', action: async () => {
+        const shouldMute = !tabsInfo.some(isTabMuted);
+        await Promise.all(tabsInfo.map(t => chrome.tabs.update(t.id, { muted: shouldMute })));
+        await forceRefreshRender();
+      }
+    },
+    { label: 'Copy URL(s)', icon: 'copy', action: async () => copyTabsToClipboard(tabsInfo, false) },
+    { label: 'Copy as Markdown', icon: 'link', action: async () => copyTabsToClipboard(tabsInfo, true) },
     { label: 'Show/Hide Title', icon: 'eye', action: async () => {
         for (const tabId of selectedTabs) {
           const isHidden = hiddenTabs.has(tabId);

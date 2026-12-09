@@ -206,6 +206,16 @@ body {
 }
 .tab.active { color: var(--md-primary); }
 .tab.active::after { transform: scaleX(1); }
+.tab.is-loaded::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--md-success);
+  margin-right: 5px;
+  vertical-align: middle;
+}
 
 .iframe-container {
   position: relative;
@@ -266,6 +276,13 @@ body {
   transition: background-color var(--dur-fast) var(--ease);
 }
 .dropdown-item:hover { background-color: var(--state-hover); }
+.dropdown-item-action {
+  border-top: 1px solid var(--md-outline-variant);
+  margin-top: var(--sp-1);
+  padding-top: 10px;
+  color: var(--md-primary);
+  font-weight: 500;
+}
 .show { display: block; }
 
 @keyframes menu-in {

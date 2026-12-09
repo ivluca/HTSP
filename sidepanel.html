@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="read-receipt-blocker/read-receipt-blocker.css">
     <link rel="stylesheet" href="pr-dashboard/pr-dashboard.css">
     <link rel="stylesheet" href="json-viewer/json-viewer.css">
+    <link rel="stylesheet" href="notes/notes.css">
   </head>
   <body>
     <div id="header">
@@ -17,6 +18,7 @@
         <div class="tab" role="tab" tabindex="0" aria-selected="false" data-target="gemini-frame">Gemini</div>
         <div class="tab" role="tab" tabindex="0" aria-selected="false" data-target="pr-dashboard-container">GitHub</div>
         <div class="tab" role="tab" tabindex="0" aria-selected="false" data-target="json-viewer-container">JSON</div>
+        <div class="tab" role="tab" tabindex="0" aria-selected="false" data-target="notes-container">Notes</div>
         <div class="tab" role="tab" tabindex="0" aria-selected="false" data-target="read-receipt-container">Options</div>
       </div>
       <div class="dropdown">
@@ -57,12 +59,14 @@
           </div>
         </div>
       </div>
+      <div id="notes-container" class="ai-frame hidden"></div>
       <div id="read-receipt-container" class="ai-frame hidden"></div>
     </div>
     <script src="sidepanel.js"></script>
     <script src="tab-manager/tab-manager.js"></script>
     <script src="pr-dashboard/pr-dashboard.js"></script>
     <script src="json-viewer/json-viewer.js"></script>
+    <script src="notes/notes.js"></script>
     <script src="read-receipt-blocker/read-receipt-blocker.js"></script>
     <script src="init.js"></script>
   </body>

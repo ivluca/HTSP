@@ -7,6 +7,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     'gemini-frame',
     'pr-dashboard-container',
     'json-viewer-container',
+    'notes-container',
     'read-receipt-container',
   ].filter(Boolean);
 

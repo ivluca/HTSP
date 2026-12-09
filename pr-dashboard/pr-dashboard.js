@@ -15,6 +15,7 @@
   let booting = false;
   let pollRunning = false;
   let pollTimer = null;
+  let poolCleanupTimer = null;
   let toastTimer = null;
   let debounceTimer = null;
   let headObserver = null;
@@ -672,11 +673,20 @@
     return m ? parseInt(m[0], 10) : 0;
   }
 
+  const MAX_EXTRA_PRS = 30;
+  function setExtraPR(n, pr) {
+    const keys = Object.keys(S.extra);
+    if (!Object.prototype.hasOwnProperty.call(S.extra, n) && keys.length >= MAX_EXTRA_PRS) {
+      delete S.extra[keys[0]];
+    }
+    S.extra[n] = pr;
+  }
+
   async function lookupNumber() {
     const n = numberQuery();
     if (!n || findPR(n) || numMiss.has(n)) return;
     try {
-      S.extra[n] = pseudoPr(await api('/api/pr?number=' + n));
+      setExtraPR(n, pseudoPr(await api('/api/pr?number=' + n)));
     } catch (_) {
       numMiss.add(n);
       return;
@@ -988,10 +998,16 @@
     DISMISSED: ['had a review dismissed', 'gray'],
   };
 
+  const MAX_AVATARS = 200;
   function mergeAvatars(map) {
     if (!map) return;
     Object.keys(map).forEach((k) => {
-      if (map[k]) S.avatars[k] = map[k];
+      if (!map[k]) return;
+      if (!Object.prototype.hasOwnProperty.call(S.avatars, k)) {
+        const keys = Object.keys(S.avatars);
+        if (keys.length >= MAX_AVATARS) delete S.avatars[keys[0]];
+      }
+      S.avatars[k] = map[k];
     });
   }
 
@@ -1653,7 +1669,7 @@
       if (!n) return;
       if (!findPR(n)) {
         try {
-          S.extra[n] = pseudoPr(await api('/api/pr?number=' + n));
+          setExtraPR(n, pseudoPr(await api('/api/pr?number=' + n)));
         } catch (_) { return; }
       }
       selectPR(n);
@@ -1767,9 +1783,6 @@
     window.addEventListener('resize', syncTabsHeight);
     document.addEventListener('visibilitychange', refreshIfStale);
     window.addEventListener('focus', refreshIfStale);
-    if (!pollTimer) {
-      pollTimer = setInterval(pollOnce, POLL_INTERVAL_MS);
-    }
 
     if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.onChanged) {
       chrome.storage.onChanged.addListener((changes, area) => {
@@ -1783,9 +1796,25 @@
     return true;
   }
 
+  function startPolling() {
+    if (!pollTimer) {
+      pollTimer = setInterval(pollOnce, POLL_INTERVAL_MS);
+    }
+  }
+
+  function stopPolling() {
+    if (pollTimer) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
+  }
+
   // Called by sidepanel.js whenever the user switches to the PR tab.
   window.onPrDashboardActivated = async function () {
+    clearTimeout(poolCleanupTimer);
+    poolCleanupTimer = null;
     if (!root && !buildDom()) return;
+    startPolling();
     if (!initialized) {
       initialized = true;
       await bootLoad(false);
@@ -1795,7 +1824,12 @@
     refreshIfStale();
   };
 
-  document.addEventListener('DOMContentLoaded', () => {
-    buildDom();
-  });
+  window.onPrDashboardDeactivated = function () {
+    stopPolling();
+    clearTimeout(poolCleanupTimer);
+    poolCleanupTimer = setTimeout(() => {
+      S.pool = null;
+      S.poolState = '';
+    }, 5 * 60 * 1000);
+  };
 })();

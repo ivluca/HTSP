@@ -1,16 +1,47 @@
 // --- Caching and State Management ---
 
+const MAX_FAVICON_URL_LENGTH = 8192;
+
+function compactTab(tab) {
+  const fav = tab.favIconUrl && tab.favIconUrl.length <= MAX_FAVICON_URL_LENGTH
+    ? tab.favIconUrl
+    : '';
+  return {
+    id: tab.id,
+    windowId: tab.windowId,
+    index: tab.index,
+    title: tab.title || '',
+    url: tab.url || '',
+    favIconUrl: fav,
+    pinned: Boolean(tab.pinned),
+    active: Boolean(tab.active),
+    discarded: Boolean(tab.discarded),
+    audible: Boolean(tab.audible),
+    muted: Boolean(tab.mutedInfo && tab.mutedInfo.muted),
+    groupId: tab.groupId ?? -1,
+    lastAccessed: tab.lastAccessed || 0
+  };
+}
+
 async function updateCache() {
   const queryOptions = { populate: true, windowTypes: ['normal'] };
-  const allWindows = await chrome.windows.getAll(queryOptions);
-  const allTabGroups = await chrome.tabGroups.query({});
-  
+  const [allWindows, allTabGroups] = await Promise.all([
+    chrome.windows.getAll(queryOptions),
+    chrome.tabGroups.query({})
+  ]);
+
+  const compactWindows = allWindows.map(win => ({
+    id: win.id,
+    focused: Boolean(win.focused),
+    tabs: (win.tabs || []).map(compactTab)
+  }));
+
   const cache = {
-    windows: allWindows,
+    windows: compactWindows,
     tabGroups: allTabGroups,
     timestamp: Date.now()
   };
-  
+
   await chrome.storage.session.set({ tabCache: cache });
   return cache;
 }
@@ -95,7 +126,7 @@ const debounce = (func, delay) => {
 // because Chrome can terminate the service worker after ~30 s of idle.
 // When the SW restarts the counter resets to 0, so any tab events that fire
 // before the panel has had a chance to reconnect its port would be silently
-// dropped.  Instead we query the live extension contexts on every check —
+// dropped.  Instead we query the live extension contexts on every check -
 // this is always accurate regardless of how many times the SW has restarted.
 async function isSidePanelOpen() {
   if (typeof chrome.runtime.getContexts !== 'function') {
@@ -120,7 +151,16 @@ chrome.tabs.onCreated.addListener(() => debouncedUpdateAndNotify());
 chrome.tabs.onRemoved.addListener(() => debouncedUpdateAndNotify());
 chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
   // Filter out minor updates to avoid excessive refreshes
-  if (changeInfo.status || changeInfo.title || changeInfo.pinned || changeInfo.url || changeInfo.groupId) {
+  if (
+    changeInfo.status ||
+    changeInfo.title ||
+    changeInfo.pinned !== undefined ||
+    changeInfo.url ||
+    changeInfo.groupId !== undefined ||
+    changeInfo.discarded !== undefined ||
+    changeInfo.audible !== undefined ||
+    changeInfo.mutedInfo !== undefined
+  ) {
     debouncedUpdateAndNotify();
   }
 });
@@ -204,7 +244,7 @@ async function saveImageAs(srcUrl, fmt) {
   const bitmap = await createImageBitmap(srcBlob);
   const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
   const ctx = canvas.getContext('2d');
-  // JPEG has no alpha channel — flatten transparency onto white.
+  // JPEG has no alpha channel - flatten transparency onto white.
   if (fmt.mime === 'image/jpeg') {
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
